@@ -5,6 +5,8 @@
 
 #ifndef _WIN32
 #include "ui_window_linux.h"
+#include "ui_metrics.h"                       // present stopwatch, no-op in release
+#include "apex_ui_value.h"                      // monotonic clock for pacing
 #include <sys/select.h>
 #include <sys/mman.h>
 #include <stdlib.h>
@@ -12,6 +14,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <stdint.h>
+#include <math.h>
 
 // swallow x errors that can occur during optional shm setup or clipboard exchange
 int xerr(Display* d, XErrorEvent* e) { (void)d;(void)e; return 0; }
@@ -322,20 +325,27 @@ void ui_window_resize(UiWindow* w, int nw, int nh) {
 // max damage rects we will fold into a single xsetcliprectangles call
 #define UI_XCLIP_MAX_RECTS 64
 
+// records one present completion time for the interval estimator
+static void note_present_time(UiWindow* w) {
+    w->present_t[w->present_n % 8] = apex_ui_monotonic_seconds();
+    w->present_n++;
+}
+
 // blits only the given rects
 void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
     if (!w || !w->img || n <= 0) return;
+    ui_metrics_present_begin();                                   // present stopwatch
 
     // fast path: single rect, no clip
     if (n == 1) {
         const int* q = quads;
         int x = q[0], y = q[1], rw = q[2], rh = q[3];
-        if (rw <= 0 || rh <= 0) return;
+        if (rw <= 0 || rh <= 0) { ui_metrics_present_end(); return; }
         if (x < 0) { rw += x; x = 0; }
         if (y < 0) { rh += y; y = 0; }
         if (x + rw > w->w) rw = w->w - x;
         if (y + rh > w->h) rh = w->h - y;
-        if (rw <= 0 || rh <= 0) return;
+        if (rw <= 0 || rh <= 0) { ui_metrics_present_end(); return; }
 
         if (w->shm_ok) {
             XShmPutImage(w->dpy, w->win, w->gc, w->img, x, y, x, y,
@@ -346,6 +356,8 @@ void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
                       (unsigned)rw, (unsigned)rh);
             XFlush(w->dpy);
         }
+        ui_metrics_present_end();                                     // present stopwatch
+        note_present_time(w);                                     // rate estimation sample
         return;
     }
 
@@ -372,7 +384,10 @@ void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
         }
         n_live++;
     }
-    if (n_live == 0) return;                                  // everything clipped away
+    if (n_live == 0) {                                          // everything clipped away
+        ui_metrics_present_end();                         // nothing went to the wire
+        return;
+    }
 
     // small counts or oversized lists: per-rect loop
     if (n < 4 || n_live > UI_XCLIP_MAX_RECTS) {
@@ -405,6 +420,8 @@ void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
             }
             XFlush(w->dpy);
         }
+        ui_metrics_present_end();                                     // present stopwatch
+        note_present_time(w);                                     // rate estimation sample
         return;
     }
 
@@ -442,6 +459,79 @@ void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
 
     // restore the default "no clip" gc state
     XSetClipMask(w->dpy, w->gc, None);
+    ui_metrics_present_end();                                         // present stopwatch
+    note_present_time(w);                                         // rate estimation sample
+}
+
+#ifdef UI_HAVE_XRANDR
+// display timing from the xrandr mode of the primary output
+static bool xrandr_display_timing(UiWindow* w, double* out_period) {
+    static double s_period = 0.0;                           // cached period
+    static double s_queried = 0.0;                           // cache timestamp
+    double now = apex_ui_monotonic_seconds();
+    if (s_period > 0.0 && now - s_queried < 2.0) {          // cheap safety net
+        *out_period = s_period;
+        return true;
+    }
+    s_queried = now;
+
+    XRRScreenResources* res = XRRGetScreenResourcesCurrent(w->dpy, w->win);
+    if (!res) return false;
+
+    double period = 0.0;
+    RROutput primary = XRRGetOutputPrimary(w->dpy, w->win);
+    for (int i = 0; i < res->ncrtc && period <= 0.0; i++) {
+        XRRCrtcInfo* ci = XRRGetCrtcInfo(w->dpy, res, res->crtcs[i]);
+        if (!ci) continue;
+        bool wanted = (primary == None);                    // no primary: any crtc
+        for (int j = 0; j < ci->noutput; j++)
+            if (ci->outputs[j] == primary) wanted = true;    // the primary's crtc
+        if (wanted && ci->mode != None && ci->rotation == RR_Rotate_0) {
+            for (int m = 0; m < res->nmode; m++) {
+                if (res->modes[m].id != ci->mode) continue;
+                XRRModeInfo* mi = &res->modes[m];
+                if (mi->dotClock > 0 && mi->htotal > 0 && mi->vtotal > 0)
+                    period = ((double)mi->htotal * (double)mi->vtotal) /
+                            (double)mi->dotClock;              // dot clock per frame
+                break;
+            }
+        }
+        XRRFreeCrtcInfo(ci);
+    }
+    XRRFreeScreenResources(res);
+    if (period > 0.0) {
+        s_period = period;
+        *out_period = period;
+        return true;
+    }
+    return false;
+}
+#endif
+
+// display timing: the xrandr period when compiled in, else an estimate from the intervals
+bool ui_window_display_timing(UiWindow* w, double* out_period, double* out_last_vsync) {
+    if (!w || !w->dpy) return false;
+    *out_last_vsync = 0.0;                                  // open loop: no phase
+
+#ifdef UI_HAVE_XRANDR
+    if (xrandr_display_timing(w, out_period)) return true;
+#endif
+
+    // fallback: only trust the intervals when they agree tightly
+    if (w->present_n < 5) return false;                     // not enough samples
+    double t[4];
+    for (int i = 0; i < 4; i++)
+        t[i] = w->present_t[(w->present_n - 1 - i) % 8];
+    double d[3];
+    for (int i = 0; i < 3; i++) d[i] = t[i] - t[i + 1];
+    double lo = d[0], hi = d[0];
+    for (int i = 1; i < 3; i++) {
+        if (d[i] < lo) lo = d[i];
+        if (d[i] > hi) hi = d[i];
+    }
+    if (lo <= 0.0 || hi / lo > 1.03) return false;          // intervals disagree
+    *out_period = (d[0] + d[1] + d[2]) / 3.0;
+    return *out_period > 0.005 && *out_period < 0.100;
 }
 
 // blits the current framebuffer to the window

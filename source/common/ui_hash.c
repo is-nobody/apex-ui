@@ -5,6 +5,7 @@
 
 #include "ui_hash.h"
 #include <string.h>
+#include <math.h>                                // floorf for the scroll quantization
 
 // fnv-1a over a byte range;
 uint64_t ui_hash_bytes64(uint64_t h, const void* p, size_t n) {
@@ -73,9 +74,13 @@ uint32_t state_hash(uint64_t id) {
 
 // digest of every field that affects how a widget renders
 uint64_t ui_visual_hash(Widget* w) {
-    uint64_t sy_bits, ch_bits;
-    memcpy(&sy_bits, &w->scroll_y,  sizeof(sy_bits));
-    memcpy(&ch_bits, &w->content_h, sizeof(ch_bits));
+    uint64_t sy_bits = 0, ch_bits = 0;
+    // the renderers place a scroller's content at the quantized offset
+    float scroll_q = (w->kind == WK_TEXT_AREA) ? (float)(int)w->scroll_y
+                                               : floorf(w->scroll_y + 0.5f);
+    if (scroll_q < 0.0f) scroll_q = 0.0f;             // clamped like the renderer
+    memcpy(&sy_bits, &scroll_q,  sizeof(scroll_q));    // low 4 bytes carry the bits
+    memcpy(&ch_bits, &w->content_h, sizeof(w->content_h));
 
     // fingerprint covers every field below that can change between rebuilds
     uint64_t fp = 0xCBF29CE484222325ULL;
@@ -114,7 +119,7 @@ uint64_t ui_visual_hash(Widget* w) {
     h = ui_hash_bytes64(h, &w->cursor,          sizeof(w->cursor));           // input caret position
     h = ui_hash_bytes64(h, &w->sel_anchor,      sizeof(w->sel_anchor));       // input selection anchor
     h = ui_hash_bytes64(h, &w->blink_on,        sizeof(w->blink_on));         // input caret blink
-    h = ui_hash_bytes64(h, &w->scroll_y,        sizeof(w->scroll_y));         // scroll offset
+    h = ui_hash_bytes64(h, &scroll_q,         sizeof(scroll_q));         // quantized scroll offset
     h = ui_hash_bytes64(h, &w->content_h,       sizeof(w->content_h));        // scroll content height
     h = ui_hash_bytes64(h, &w->drop_open,      sizeof(w->drop_open));         // dropdown expanded
     h = ui_hash_bytes64(h, &w->drop_selected,  sizeof(w->drop_selected));     // selected option index

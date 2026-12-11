@@ -8,6 +8,9 @@
 
 #include "ui_internal.h"
 
+// debug instrumentation hooks compiled in only by APEXUI_ENABLE_METRICS
+#include "ui_metrics.h"
+
 // binds the painter to a framebuffer and clears the clip stack
 void ui_painter_init(uint32_t* pixels, int w, int h);
 
@@ -63,11 +66,40 @@ void ui_render_titlebar(UiContext* ctx);
 // draws the tree into the current framebuffer
 void ui_render_frame(UiContext* ctx);
 
+// draws the frame without the modal dialog, for the fade cache
+void ui_render_base_frame(UiContext* ctx, int stride);
+
 // repaints only the given damage rectangles
 void ui_render_frame_damage(UiContext* ctx, const DamageRect* rects, int n);
 
+// pre-pass: shift viewports that only scrolled instead of re-rendering them
+bool ui_scroll_blit_pass(UiContext* ctx, bool can_reuse);
+
+// produce one synthesized frame for a pure-scroll slot
+int ui_scroll_synth_frame(UiContext* ctx);
+
+// copy a pure translation's pixels from its old rect to its new one
+void ui_blit_widget_move(UiContext* ctx, const DamageRect* old_r,
+                         const DamageRect* new_r, uint64_t id);
+
+// records the quantized scroll each container was last painted at
+void ui_scroll_quantize_publish(UiContext* ctx);
+
+// re-publishes the animating scroll offsets onto the pool
+void ui_scroll_publish_slot(UiContext* ctx);
+
 // draws the currently open tooltip, if any
 void ui_tooltip_render(UiContext* ctx);
+
+// current tooltip rect; false when none is on screen
+bool ui_tooltip_rect(UiContext* ctx, int* out_x, int* out_y, int* out_w, int* out_h);
+
+// hides the shown tooltip and damages exactly the rect it occupied
+void ui_tooltip_hide(UiContext* ctx);
+
+// rect of titlebar button id (1 min, 2 max, 3 close); false without custom chrome
+bool ui_titlebar_button_rect(UiContext* ctx, int id,
+                             int* out_x, int* out_y, int* out_w, int* out_h);
 
 // draws the currently open modal dialog on top of everything else
 void ui_render_dialog(UiContext* ctx);

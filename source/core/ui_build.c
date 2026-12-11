@@ -239,8 +239,10 @@ Widget* ui_build_tree(UiContext* ctx, Value descr, Widget* parent, int idx) {
         if (!has_ival) has_ival = ui_table_get_str_view(t, ctx->key_cache[UK_CONTENT], &ival);
 
         if (w->kind == WK_NUMBER_INPUT) {
-            w->num_min = ui_table_get_num_key(t, ctx->key_cache[UK_MIN], -1e15);
-            w->num_max = ui_table_get_num_key(t, ctx->key_cache[UK_MAX], 1e15);
+            w->num_min  = ui_table_get_num_key(t, ctx->key_cache[UK_MIN], -1e15);
+            w->num_max  = ui_table_get_num_key(t, ctx->key_cache[UK_MAX], 1e15);
+            w->num_step = ui_table_get_num_key(t, ctx->key_cache[UK_STEP], 1.0);
+            if (!(w->num_step > 0.0)) w->num_step = 1.0;    // reject zero / negative / NaN steps
             if (!has_ival) {
                 Value val_v = MAKE_NONE();
                 if (uival_table_get(t, ctx->key_cache[UK_VALUE], &val_v) && IS_NUMBER(val_v)) {

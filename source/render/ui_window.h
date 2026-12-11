@@ -72,6 +72,12 @@ void ui_window_present_rects(UiWindow* w, const int* quads, int n);
 // block until input, up to the timeout
 bool ui_window_wait(UiWindow* w, int timeout_ms);
 
+// waits until the absolute monotonic deadline
+bool ui_window_wait_until(UiWindow* w, double deadline);
+
+// display timing: refresh period in seconds plus the most recent vsync
+bool ui_window_display_timing(UiWindow* w, double* out_period, double* out_last_vsync);
+
 // pop the next pending event
 bool ui_window_poll(UiWindow* w, UiWinEvent* out);
 

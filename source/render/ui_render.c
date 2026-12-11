@@ -62,13 +62,20 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
         }
     }
 
-    // a scroll always clips its children to its viewport
+    // a scroll container always clips its children to its viewport
     bool clip_pushed = false;
-    if (w->kind == WK_VSCROLL && ww > 0 && hh > 0) {
-        int has_sb = w->content_h > (float)hh;
-        int content_w = has_sb ? ww - UI_SCROLL_W : ww;
-        if (content_w < 1) content_w = 1;
-        ui_painter_push_clip(x, y, content_w, hh);
+    if ((w->kind == WK_VSCROLL || w->kind == WK_HSCROLL) && ww > 0 && hh > 0) {
+        if (w->kind == WK_VSCROLL) {
+            int has_sb = w->content_h > (float)hh;
+            int content_w = has_sb ? ww - UI_SCROLL_W : ww;   // scrollbar steals width
+            if (content_w < 1) content_w = 1;
+            ui_painter_push_clip(x, y, content_w, hh);
+        } else {
+            int has_sb = w->content_h > (float)ww;
+            int content_h = has_sb ? hh - UI_SCROLL_W : hh;  // scrollbar steals height
+            if (content_h < 1) content_h = 1;
+            ui_painter_push_clip(x, y, ww, content_h);
+        }
         clip_pushed = true;
     }
 
@@ -276,7 +283,12 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
                 int scroll_i = (int)scroll;
                 if (scroll_i < 0) scroll_i = 0;
 
-                int first_visible = scroll_i / lh;
+                // the first line whose band still reaches into the viewport
+                int first_visible = 0;
+                {
+                    int numer = scroll_i - pad_y - lh + 1;
+                    if (numer > 0) first_visible = (numer + lh - 1) / lh;
+                }
                 if (first_visible < 0) first_visible = 0;
                 if (first_visible > s->line_count) first_visible = s->line_count;
 
@@ -285,6 +297,7 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
 
                 // draw line numbers before pushing the text clip
                 if (w->gutter) {
+                    ui_painter_push_clip(x + 1, y + 1, ww - 2, hh - 2);
                     for (int li = first_visible; li < last_visible; li++) {
                         int ly = y + pad_y + li * lh - scroll_i;
                         char num_buf[32];
@@ -298,6 +311,7 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
                                            : UI_C_GUTTER_FG;
                         ui_draw_text_at(ctx, num_x, num_base, num_buf, nlen, UI_FS_SMALL, num_color);
                     }
+                    ui_painter_pop_clip();
                 }
 
                 ui_painter_push_clip(x + 1 + gutter_w, y + 1, ww - 2 - sb_w - gutter_w, hh - 2);
@@ -545,6 +559,19 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
                                   (UI_SCROLL_W-4)/2, UI_C_SCROLL_H);
         }
     }
+    if (draw_self && w->kind == WK_HSCROLL) {
+        if (w->content_h > (float)ww) {                     // horizontal scrollbar, above children
+            int sb_y = y + hh - UI_SCROLL_W;
+            ui_painter_fill_rect(x, sb_y, ww, UI_SCROLL_W, UI_C_SCROLL_T);   // track
+            double maxs = w->content_h - ww;                // scrollable extent
+            double t = maxs > 0 ? w->scroll_y / maxs : 0;
+            int tw = (int)(ww * (ww / w->content_h));       // thumb width proportional to viewport
+            if (tw < 24) tw = 24;                           // enforce a minimum thumb size
+            int tx = x + (int)(t * (ww - tw));              // thumb position
+            ui_painter_fill_round(tx+2, sb_y+2, tw-4, UI_SCROLL_W-4,
+                                  (UI_SCROLL_W-4)/2, UI_C_SCROLL_H);
+        }
+    }
 }
 
 // paints open dropdowns on top of the tree, in pool order
@@ -587,10 +614,11 @@ static void draw_dropdown_popups(UiContext* ctx, const DamageRect* d) {
     }
 }
 
-// paints the active tooltip above the tree, menubar and context menu
-void ui_tooltip_render(UiContext* ctx) {
-    if (!ctx->tooltip_shown_id) return;                  // nothing to draw
-    if (!ctx->font) return;                              // no font: skip text
+// resolves the widget whose tooltip is shown plus its box; false when hidden
+static bool tooltip_geometry(UiContext* ctx, Widget** out_w,
+                             int* bx, int* by, int* bw, int* bh) {
+    *out_w = NULL;
+    if (!ctx->tooltip_shown_id || !ctx->font) return false;  // nothing shown
 
     Widget* w = NULL;
     for (int i = 0; i < ctx->pool_used; i++)
@@ -599,23 +627,55 @@ void ui_tooltip_render(UiContext* ctx) {
             w = &ctx->pool[i];
             break;
         }
-    if (!w || w->tooltip.len == 0) return;               // widget vanished or empty
+    if (!w || w->tooltip.len == 0) return false;              // widget gone or empty
 
     float fs = UI_FS_SMALL;
     float tw = ui_text_measure_cached(ctx, w->tooltip.ptr, w->tooltip.len, fs);
 
-    int bw = (int)tw + UI_TOOLTIP_PAD_X * 2;
-    int bh = (int)fs + UI_TOOLTIP_PAD_Y * 2 + 2;
+    *bw = (int)tw + UI_TOOLTIP_PAD_X * 2;
+    *bh = (int)fs + UI_TOOLTIP_PAD_Y * 2 + 2;
 
     // below-right of the frozen cursor position
-    int bx = ctx->tooltip_x + UI_TOOLTIP_OFFSET_X;
-    int by = ctx->tooltip_y + UI_TOOLTIP_OFFSET_Y;
+    *bx = ctx->tooltip_x + UI_TOOLTIP_OFFSET_X;
+    *by = ctx->tooltip_y + UI_TOOLTIP_OFFSET_Y;
 
     // clamp to the window
-    if (bx + bw > ctx->win_w - 4) bx = ctx->win_w - 4 - bw;
-    if (by + bh > ctx->win_h - 4) by = ctx->win_h - 4 - bh;
-    if (bx < 4) bx = 4;
-    if (by < 4) by = 4;
+    if (*bx + *bw > ctx->win_w - 4) *bx = ctx->win_w - 4 - *bw;
+    if (*by + *bh > ctx->win_h - 4) *by = ctx->win_h - 4 - *bh;
+    if (*bx < 4) *bx = 4;
+    if (*by < 4) *by = 4;
+    *out_w = w;
+    return true;
+}
+
+// current tooltip rect; false when none is on screen
+bool ui_tooltip_rect(UiContext* ctx, int* out_x, int* out_y, int* out_w, int* out_h) {
+    Widget* w;
+    return tooltip_geometry(ctx, &w, out_x, out_y, out_w, out_h);
+}
+
+// hides the shown tooltip and damages exactly the rect it occupied
+void ui_tooltip_hide(UiContext* ctx) {
+    if (!ctx->tooltip_shown_id) return;                       // already hidden
+    ctx->tooltip_shown_id = 0;                                // hover timer re-arms later
+    if (ctx->tooltip_last_valid) {                            // erase exactly the old box
+        ui_overlay_damage_add(ctx, ctx->tooltip_last_x, ctx->tooltip_last_y,
+                              ctx->tooltip_last_w, ctx->tooltip_last_h);
+        ctx->tooltip_last_valid = false;
+    }
+    ctx->redraw_needed = true;                                // old box repaints next frame
+}
+
+// paints the active tooltip above the tree, menubar and context menu
+void ui_tooltip_render(UiContext* ctx) {
+    Widget* w;
+    int bx, by, bw, bh;
+    if (!tooltip_geometry(ctx, &w, &bx, &by, &bw, &bh)) return;  // nothing to draw
+
+    // remember the box so hiding can damage exactly this rect
+    ctx->tooltip_last_x = bx;  ctx->tooltip_last_y = by;
+    ctx->tooltip_last_w = bw;  ctx->tooltip_last_h = bh;
+    ctx->tooltip_last_valid = true;
 
     ui_painter_fill_round(bx, by, bw, bh, UI_TOOLTIP_RADIUS, UI_C_TOOLTIP_BG);
     ui_painter_stroke_round(bx, by, bw, bh, UI_TOOLTIP_RADIUS, UI_C_TOOLTIP_BORDER);
@@ -626,17 +686,19 @@ void ui_tooltip_render(UiContext* ctx) {
                          bh - 2 * UI_TOOLTIP_PAD_Y);
 
     float tx   = (float)(bx + UI_TOOLTIP_PAD_X);
-    float base = by + (bh + fs * 0.7f) * 0.5f;
+    float base = by + (bh + UI_FS_SMALL * 0.7f) * 0.5f;
     ui_draw_text_at(ctx, tx, base, w->tooltip.ptr, w->tooltip.len,
-                    fs, UI_C_TOOLTIP_FG);
+                    UI_FS_SMALL, UI_C_TOOLTIP_FG);
 
     ui_painter_pop_clip();
 }
 
-// clears the surface and paints the titlebar plus the whole widget tree
-void ui_render_frame(UiContext* ctx) {
-    ui_painter_init_stride(ctx->pixels, ctx->win_w, ctx->win_h,
-                           ui_window_stride(ctx->window));    // stride covers any slack in the buffer
+// clears the surface and paints the titlebar plus the whole widget tree;
+// dialog_on_top=false renders the frame without the modal dialog for the
+// fade cache, and stride lets that cache carry its own pitch
+static void render_frame_impl(UiContext* ctx, bool dialog_on_top, int stride) {
+    ui_metrics_render_begin();                                        // render stopwatch
+    ui_painter_init_stride(ctx->pixels, ctx->win_w, ctx->win_h, stride);  // pitch can exceed the width
     ui_painter_clear(UI_C_BG);                                  // streaming full-surface clear
     ui_render_titlebar(ctx);                                    // sets ctx->title_end_x
 
@@ -658,7 +720,18 @@ void ui_render_frame(UiContext* ctx) {
     if (ctx->menubar) ui_menubar_render(ctx);
     ui_context_menu_render(ctx);                                // context menu above the tree
     ui_tooltip_render(ctx);                                     // tooltip above menu
-    ui_render_dialog(ctx);                                      // modal dialog on top of everything
+    if (dialog_on_top) ui_render_dialog(ctx);                  // modal dialog on top of everything
+    ui_metrics_render_end();                                          // render stopwatch
+}
+
+// clears the surface and paints the titlebar plus the whole widget tree
+void ui_render_frame(UiContext* ctx) {
+    render_frame_impl(ctx, true, ui_window_stride(ctx->window));  // dialog included
+}
+
+// paints the frame without the modal dialog, for the fade base cache
+void ui_render_base_frame(UiContext* ctx, int stride) {
+    render_frame_impl(ctx, false, stride);                    // dialog excluded
 }
 
 // repaints only the given damage rectangles, plus the titlebar when it is affected
@@ -667,21 +740,20 @@ void ui_render_frame_damage(UiContext* ctx, const DamageRect* rects, int n) {
         ui_render_frame(ctx);
         return;
     }
-    if (ctx->menubar) {                                         // menu bar uses the full-repaint path
-        ui_render_frame(ctx);
-        return;
-    }
-    if (ctx->context_menu.active) {                             // context menu also uses full repaint
-        ui_render_frame(ctx);
-        return;
-    }
-    if (ctx->tooltip_shown_id) {                                // tooltip also uses full repaint
+    if (ui_menubar_has_open(ctx)) {                             // open dropdown overlays the tree
         ui_render_frame(ctx);
         return;
     }
     if (n <= 0) return;                                         // nothing damaged, no work
+    ui_metrics_render_begin();                                        // render stopwatch
     ui_painter_init_stride(ctx->pixels, ctx->win_w, ctx->win_h,
                            ui_window_stride(ctx->window));      // stride covers any slack in the buffer
+
+    // overlay footprints, fetched once
+    int mx, my, mw, mh;                                // context menu + submenu chain
+    bool menu_on = ui_context_menu_rect(ctx, &mx, &my, &mw, &mh);
+    int tx, ty, tw, th;                                // tooltip box
+    bool tip_on = ui_tooltip_rect(ctx, &tx, &ty, &tw, &th);
 
     bool tb_damaged = false;                                    // did any rect touch the titlebar?
 
@@ -707,13 +779,27 @@ void ui_render_frame_damage(UiContext* ctx, const DamageRect* rects, int n) {
                 draw_dropdown_popups(ctx, d);
             }
         }
+        // overlays sit above the tree
+        if (menu_on && d->x < mx + mw && d->x + d->w > mx &&
+            d->y < my + mh && d->y + d->h > my)
+            ui_context_menu_render(ctx);
+        if (tip_on && d->x < tx + tw && d->x + d->w > tx &&
+            d->y < ty + th && d->y + d->h > ty)
+            ui_tooltip_render(ctx);
         ui_painter_pop_clip();                                  // restore previous clip
     }
 
     if (tb_damaged) {                                           // repaint the titlebar on top
+        // chrome first, then the menu bar, then any overlay reaching into the strip
         ui_painter_push_clip(0, 0, ctx->win_w, UI_TITLEBAR_H);
         ui_painter_fill_rect(0, 0, ctx->win_w, UI_TITLEBAR_H, UI_C_BG);
         ui_render_titlebar(ctx);
+        if (ctx->menubar) ui_menubar_render(ctx);
+        if (menu_on && my < UI_TITLEBAR_H)                // only overlays reaching into it
+            ui_context_menu_render(ctx);
+        if (tip_on && ty < UI_TITLEBAR_H)
+            ui_tooltip_render(ctx);
         ui_painter_pop_clip();
     }
+    ui_metrics_render_end();                                          // render stopwatch
 }

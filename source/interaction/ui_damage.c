@@ -52,6 +52,51 @@ void ui_snapshot_capture(UiContext* ctx, Widget* root) {
 
 void ui_damage_begin(UiContext* ctx) {
     ctx->damage_count = 0;                                             // forget the previous frame's damage
+    ctx->motion_blit_count = 0;                                       // forget the previous frame's motions
+    ctx->blit_present_count = 0;                                      // forget the previous frame's viewports
+}
+
+// overlays or on-top widgets above either rect would make a copy carry foreign pixels
+static bool motion_blit_blocked(UiContext* ctx,
+                                const WidgetSnapshot* o, const WidgetSnapshot* n) {
+    if (ctx->dialog.active) return true;                             // dialog paints above everything
+    if (ctx->context_menu.active) return true;
+    if (ctx->tooltip_shown_id) return true;
+    if (ui_menubar_has_open(ctx)) return true;
+
+    // a widget inside a scrolling container is clipped to the viewport
+    for (int i = 0; i < ctx->pool_used; i++) {
+        Widget* w = &ctx->pool[i];
+        if (w->id != n->id) continue;
+        for (Widget* p = w->parent; p; p = p->parent)
+            if (p->kind == WK_VSCROLL || p->kind == WK_HSCROLL) return true;  // clipped ancestor
+        break;                                                       // one match is the widget
+    }
+
+    for (int i = 0; i < ctx->pool_used; i++) {                       // on-top overlay widgets
+        Widget* w = &ctx->pool[i];
+        if (!w->visible || !w->on_top) continue;
+        int x0 = w->bbox_x0 - SNAP_MARGIN, y0 = w->bbox_y0 - SNAP_MARGIN;
+        int x1 = w->bbox_x1 + SNAP_MARGIN, y1 = w->bbox_y1 + SNAP_MARGIN;
+        if (o->x < x1 && o->x + o->w > x0 &&
+            o->y < y1 && o->y + o->h > y0) return true;               // overlaps the old rect
+        if (n->x < x1 && n->x + n->w > x0 &&
+            n->y < y1 && n->y + n->h > y0) return true;               // overlaps the new rect
+    }
+    for (int i = 0; i < ctx->pool_used; i++) {                       // open dropdown popups
+        Widget* w = &ctx->pool[i];
+        if (w->kind != WK_DROPDOWN || !w->drop_open || !w->visible) continue;
+        int bx = (int)floorf(w->x + 0.5f);
+        int by = (int)floorf(w->y + 0.5f);
+        int bw = (int)floorf(w->w + 0.5f);
+        int bh = (int)floorf(w->h + 0.5f);
+        int dh = w->drop_option_count * UI_INPUT_H + bh;
+        if (o->x < bx + bw && o->x + o->w > bx &&
+            o->y < by + dh && o->y + o->h > by) return true;
+        if (n->x < bx + bw && n->x + n->w > bx &&
+            n->y < by + dh && n->y + n->h > by) return true;
+    }
+    return false;
 }
 
 void ui_damage_add(UiContext* ctx, int x, int y, int w, int h) {
@@ -68,6 +113,23 @@ void ui_damage_add(UiContext* ctx, int x, int y, int w, int h) {
                                            sizeof(DamageRect) * ctx->damage_cap);
     }
     ctx->damage[ctx->damage_count++] = (DamageRect){x, y, w, h};       // append the clamped rect
+}
+
+// records a rect an overlay touched so the next damage pass repaints it
+void ui_overlay_damage_add(UiContext* ctx, int x, int y, int w, int h) {
+    if (w <= 0 || h <= 0) return;                                      // degenerate: skip
+    if (x < 0) { w += x; x = 0; }                                       // clip left edge
+    if (y < 0) { h += y; y = 0; }                                      // clip top edge
+    if (x + w > ctx->win_w) w = ctx->win_w - x;                        // clip right edge
+    if (y + h > ctx->win_h) h = ctx->win_h - y;                        // clip bottom edge
+    if (w <= 0 || h <= 0) return;                                      // fully clipped: skip
+    if (ctx->overlay_damage_count >= UI_OVERLAY_DAMAGE_MAX) return;    // bounded: drop extras
+    ctx->overlay_damage[ctx->overlay_damage_count++] = (DamageRect){x, y, w, h};
+}
+
+static int rects_overlap(const DamageRect* a, const DamageRect* b) {
+    return !(a->x + a->w <= b->x || b->x + b->w <= a->x ||             // separated on x-axis
+             a->y + a->h <= b->y || b->y + b->h <= a->y);              // or on y-axis
 }
 
 // diff the previous snapshot against the current tree, filling ctx->damage
@@ -136,8 +198,21 @@ void ui_damage_diff(UiContext* ctx) {
             WidgetSnapshot* o = &prev->entries[found];
             if (o->x != n->x || o->y != n->y ||
                 o->w != n->w || o->h != n->h || o->hash != n->hash) {
+                // same id, same size, hash unchanged but the rect moved is a pure translation
+                bool motion = (o->hash == n->hash && o->w == n->w && o->h == n->h &&
+                              ctx->motion_blit_count < UI_MOTION_MAX &&
+                              !motion_blit_blocked(ctx, o, n));
+                if (motion) {
+                    ctx->motion_blits[ctx->motion_blit_count].id = n->id;
+                    ctx->motion_blits[ctx->motion_blit_count].old_r =
+                        (DamageRect){o->x, o->y, o->w, o->h};
+                    ctx->motion_blits[ctx->motion_blit_count].new_r =
+                        (DamageRect){n->x, n->y, n->w, n->h};
+                    ctx->motion_blit_count++;
+                } else {
+                    ui_damage_add(ctx, n->x, n->y, n->w, n->h);        // draw new position
+                }
                 ui_damage_add(ctx, o->x, o->y, o->w, o->h);            // erase old position
-                ui_damage_add(ctx, n->x, n->y, n->w, n->h);            // draw new position
             }
         }
     }
@@ -148,13 +223,33 @@ void ui_damage_diff(UiContext* ctx) {
         WidgetSnapshot* e = &prev->entries[i];
         ui_damage_add(ctx, e->x, e->y, e->w, e->h);
     }
+
+    // the copies run in a row before the damage render
+    bool pack_clean = true;
+    for (int i = 0; i < ctx->motion_blit_count && pack_clean; i++)
+        for (int j = i + 1; j < ctx->motion_blit_count; j++) {
+            DamageRect* a[2] = { &ctx->motion_blits[i].old_r,
+                                 &ctx->motion_blits[i].new_r };
+            DamageRect* b[2] = { &ctx->motion_blits[j].old_r,
+                                 &ctx->motion_blits[j].new_r };
+            if (rects_overlap(a[0], b[0]) || rects_overlap(a[0], b[1]) ||
+                rects_overlap(a[1], b[0]) || rects_overlap(a[1], b[1])) {
+                pack_clean = false;
+                break;
+            }
+        }
+    if (!pack_clean) {
+        // the old rects were damaged as the blits were recorded
+        for (int i = 0; i < ctx->motion_blit_count; i++)
+            ui_damage_add(ctx, ctx->motion_blits[i].new_r.x,
+                          ctx->motion_blits[i].new_r.y,
+                          ctx->motion_blits[i].new_r.w,
+                          ctx->motion_blits[i].new_r.h);
+        ctx->motion_blit_count = 0;
+    }
 }
 
-static int rects_overlap(const DamageRect* a, const DamageRect* b) {
-    return !(a->x + a->w <= b->x || b->x + b->w <= a->x ||             // separated on x-axis
-             a->y + a->h <= b->y || b->y + b->h <= a->y);              // or on y-axis
-}
-
+// bounding union of two rects, used by the collapse sweep
 static void rect_union(DamageRect* out, const DamageRect* a, const DamageRect* b) {
     int x0 = a->x < b->x ? a->x : b->x;                                // min left edge
     int y0 = a->y < b->y ? a->y : b->y;                                // min top edge

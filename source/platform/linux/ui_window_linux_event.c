@@ -5,7 +5,9 @@
 
 #ifndef _WIN32
 #include "ui_window_linux.h"
+#include "apex_ui_value.h"                      // monotonic clock for pacing
 #include <sys/select.h>
+#include <time.h>                               // nanosleep pacing steps
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -18,6 +20,31 @@ bool ui_window_wait(UiWindow* w, int timeout_ms) {
     fd_set set; FD_ZERO(&set); FD_SET(fd, &set);         // watch the connection
     struct timeval tv = { timeout_ms/1000, (timeout_ms%1000)*1000 };  // timeout in sec/usec
     return select(fd+1, &set, NULL, NULL, &tv) > 0;      // true when input is pending
+}
+
+// waits until the absolute monotonic deadline, sub-millisecond accurate once close
+bool ui_window_wait_until(UiWindow* w, double deadline) {
+    if (w->saved_count > 0) return true;                 // saved events already pending
+    if (XPending(w->dpy)) return true;                   // events already queued
+    int fd = ConnectionNumber(w->dpy);                   // the x connection fd
+
+    double now = apex_ui_monotonic_seconds();
+    while (now < deadline) {
+        double remaining = deadline - now;
+        if (remaining > 0.0015) {                         // normal wait until close
+            int ms = (int)((remaining - 0.0015) * 1000.0);
+            fd_set set; FD_ZERO(&set); FD_SET(fd, &set); // watch the connection
+            struct timeval tv = { ms / 1000, (ms % 1000) * 1000 };
+            if (select(fd+1, &set, NULL, NULL, &tv) > 0)
+                return XPending(w->dpy) > 0;             // woken by real input
+        } else {
+            struct timespec ts = { 0, 200000 };          // ~200 us pacing step
+            nanosleep(&ts, NULL);
+        }
+        if (XPending(w->dpy)) return true;               // poll the queue each step
+        now = apex_ui_monotonic_seconds();
+    }
+    return XPending(w->dpy) > 0;                          // deadline passed
 }
 
 // fallback keysym-to-ascii translation used when no input method is available

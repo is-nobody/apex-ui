@@ -384,6 +384,32 @@ bool ui_window_wait(UiWindow* w, int timeout_ms) {
     return queue_nonempty();
 }
 
+// waits until the absolute monotonic deadline, sub-millisecond accurate once close
+bool ui_window_wait_until(UiWindow* w, double deadline) {
+    if (!w || !w->open) return false;
+    if (android_state.destroyed) return true;            // dying: poll() reports close
+    if (queue_nonempty()) return true;                   // already queued
+
+    backend_attach_input();                              // first wait: attach the queue
+    double deadline_ms = deadline * 1000.0;              // seconds -> milliseconds
+
+    for (;;) {
+        double left = deadline_ms - now_ms();
+        if (left <= 0.0) break;                          // deadline reached
+        if (left > 1.5) {                                // coarse wait until close
+            int ret = ALooper_pollOnce((int)(left - 1.5), NULL, NULL, NULL);
+            if (android_state.destroyed) return true;    // teardown woke us up
+            if (queue_nonempty()) return true;           // callbacks queued work
+            if (ret == ALOOPER_POLL_ERROR) break;        // broken looper: stop
+        } else {
+            struct timespec ts = { 0, 200000 };          // ~200 us pacing step
+            nanosleep(&ts, NULL);
+        }
+        if (queue_nonempty()) return true;               // probe the queue each step
+    }
+    return queue_nonempty();
+}
+
 // pops the next pending event, translating internal backend messages
 bool ui_window_poll(UiWindow* w, UiWinEvent* out) {
     out->kind = UW_EV_NONE;

@@ -427,8 +427,8 @@ static void arrange(UiContext* ctx, Widget* w, float x, float y, float width, fl
     float free_main = main_size - fixed - gaps;          // space left for flexible children
     if (free_main < 0) free_main = 0;                    // rigid children overflow: clamp to 0
 
-    if (w->kind == WK_VSCROLL) {
-        w->content_h = total + gaps + pad*2;             // scroll extent = content plus padding
+    if (w->kind == WK_VSCROLL || w->kind == WK_HSCROLL) {
+        w->content_h = total + gaps + pad*2;             // main-axis scroll extent: content plus padding
     }
 
     if (free_main > 0 && tw > 0) {                       // distribute leftover to weighted children
@@ -485,7 +485,8 @@ static void arrange(UiContext* ctx, Widget* w, float x, float y, float width, fl
             else if (c->align == AL_CENTER) cx = ix + (iw - cw) * 0.5f;  // centered cross
             else if (c->align == AL_END)   cx = ix + (iw - cw);          // end-aligned cross
             else                            cx = ix;                     // start-aligned cross
-            if (w->kind == WK_VSCROLL) cy -= (float)w->scroll_y;         // apply scroll offset
+            if (w->kind == WK_VSCROLL)
+                cy -= floorf(w->scroll_y + 0.5f);         // quantized: blit-exact shifts
             pen += ch + between;
         } else {                                         // horizontal main axis
             cx = pen;
@@ -493,6 +494,8 @@ static void arrange(UiContext* ctx, Widget* w, float x, float y, float width, fl
             else if (c->align == AL_CENTER) cy = iy + (ih - ch) * 0.5f;
             else if (c->align == AL_END)   cy = iy + (ih - ch);
             else                            cy = iy;
+            if (w->kind == WK_HSCROLL)
+                cx -= floorf(w->scroll_y + 0.5f);         // quantized: mirrors the vscroll's y shift
             pen += cw + between;
         }
         if (c->req_w >= 0) cw = c->req_w;                // explicit size requests win
@@ -516,10 +519,13 @@ static void compute_subtree_bbox(Widget* w) {
     int y1 = y0 + (int)floorf(w->h + 0.5f);
 
     bool clips = (w->kind == WK_VSCROLL || w->kind == WK_HSCROLL);
-    int cx1 = x1;
+    int cx1 = x1, cy1 = y1;
     if (w->kind == WK_VSCROLL) {
         int has_sb = w->content_h > (float)w->h;         // scrollbar steals width
         cx1 = x0 + (has_sb ? (int)w->w - UI_SCROLL_W : (int)w->w);
+    } else if (w->kind == WK_HSCROLL) {
+        int has_sb = w->content_h > (float)w->w;         // scrollbar steals height
+        cy1 = y0 + (has_sb ? (int)w->h - UI_SCROLL_W : (int)w->h);
     }
 
     for (int i = 0; i < w->child_count; i++) {
@@ -531,7 +537,7 @@ static void compute_subtree_bbox(Widget* w) {
             if (bx0 < x0) bx0 = x0;
             if (by0 < y0) by0 = y0;
             if (bx1 > cx1) bx1 = cx1;
-            if (by1 > y1) by1 = y1;
+            if (by1 > cy1) by1 = cy1;
             if (bx0 >= bx1 || by0 >= by1) continue;      // fully clipped out
         }
         if (bx0 < x0) x0 = bx0;

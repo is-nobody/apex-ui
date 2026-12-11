@@ -22,6 +22,7 @@ UiContext* apex_ui_context_create(void) {
     ctx->focused_id = 0;                                          // nothing focused
     ctx->last_tree = MAKE_NONE();                                 // no tree rendered yet
     ctx->title_end_x = 14;                                        // left_pad
+    ctx->pace_period_scale = 1.0;                                 // full target rate until degraded
 
     ctx->font = ui_font_load_system();                            // try to load a default font
     if (!ctx->font) {
@@ -37,7 +38,7 @@ UiContext* apex_ui_context_create(void) {
         "columns", "rows", "stripe", "header",
         "nodes", "selected", "indent", "expanded",
         "tabs", "closeable", "add_button", "reorder",
-        "tooltip", "tooltip_delay", "left", "right", "text", "title", "collapsed", "gutter", "resizable"
+        "tooltip", "tooltip_delay", "left", "right", "text", "title", "collapsed", "gutter", "resizable", "step"
     };
     if (!uival_string_intern_table_init(&ctx->intern_table)) {          // intern storage for field names
         free(ctx);
@@ -83,6 +84,7 @@ void apex_ui_context_free(UiContext* ctx) {
     free(ctx->state.entries);                                     // free the persistent state table
     free(ctx->text_cache);                                        // free the text measurement cache
     free(ctx->state.index);                                       // free the state lookup index
+    free(ctx->dlg_base);                                          // free the dialog fade base cache
     dialog_clear(&ctx->dialog);                                   // release any open dialog strings
     ui_wrap_cache_free(ctx);                                      // free the wrap cache and its line arrays
     for (int i = 0; i < ctx->queue.count; i++) free(ctx->queue.events[i].str_value);  // release queued event strings

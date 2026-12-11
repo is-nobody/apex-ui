@@ -6,6 +6,7 @@
 #include "ui_core.h"
 #include "ui_hash.h"
 #include "ui_widgets.h"
+#include "ui_render.h"                        // tooltip geometry while ticking
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -141,6 +142,32 @@ bool ui_animating(UiContext* ctx) {
     return false;                                          // all settled
 }
 
+// true while the main window animates
+bool ui_animating_main(UiContext* ctx) {
+    // pending damage alone does not arm the pacing clock
+    if (ctx->dialog.active) {                              // dialog fade repaints us
+        if (ctx->dialog.closing && ctx->dialog.anim_t > 0.0) return true;
+        if (!ctx->dialog.closing && ctx->dialog.anim_t < 1.0) return true;
+    }
+    for (int i = 0; i < ctx->state.count; i++) {
+        WidgetState* s = &ctx->state.entries[i];
+        if (s->scroll_y != s->scroll_target) return true;  // still scrolling
+        if (s->tab_anim_init) return true;                 // tab strip easing
+    }
+    return false;                                          // nothing main repaints
+}
+
+// true while a tooltip timer is pending for the hovered widget
+bool ui_tooltip_timer_pending(UiContext* ctx) {
+    if (ctx->tooltip_shown_id) return false;               // already shown
+    for (int i = 0; i < ctx->state.count; i++) {
+        WidgetState* s = &ctx->state.entries[i];
+        if (s->id == ctx->hovered_id && s->tooltip_hover_start > 0)
+            return true;                                   // waiting to fire
+    }
+    return false;
+}
+
 // advances time-based widget state
 void ui_tick(UiContext* ctx, double dt) {
     if (dt <= 0.0) return;                               // no time passed
@@ -148,7 +175,7 @@ void ui_tick(UiContext* ctx, double dt) {
 
     // tooltip: fire the pending timer, or drop a stale one
     {
-        double now = apex_ui_now_seconds();
+        double now = apex_ui_monotonic_seconds();
         if (ctx->tooltip_shown_id) {
             // a shown tooltip is only valid while its widget is alive and visible
             bool found = false;
@@ -159,11 +186,7 @@ void ui_tick(UiContext* ctx, double dt) {
                     found = true;
                     break;
                 }
-            if (!found) {
-                ctx->tooltip_shown_id = 0;
-                ctx->full_repaint = true;
-                ctx->redraw_needed = true;
-            }
+            if (!found) ui_tooltip_hide(ctx);                     // damages its own old rect
         } else if (ctx->hovered_id &&
                    !ctx->context_menu.active &&
                    !ctx->dialog.active) {
@@ -189,7 +212,10 @@ void ui_tick(UiContext* ctx, double dt) {
                         ctx->tooltip_shown_id = ctx->hovered_id;
                         ctx->tooltip_x = ctx->input.x;
                         ctx->tooltip_y = ctx->input.y;
-                        ctx->full_repaint = true;         // tooltip draws over the tree
+                        // the tooltip sits above the tree: damage exactly its rect
+                        int tx, ty, tw, th;
+                        if (ui_tooltip_rect(ctx, &tx, &ty, &tw, &th))
+                            ui_overlay_damage_add(ctx, tx, ty, tw, th);
                         ctx->redraw_needed = true;
                     }
                 }
@@ -197,23 +223,29 @@ void ui_tick(UiContext* ctx, double dt) {
         }
     }
 
-    // ease every scroll offset toward its target in fixed 1/60 s substeps
-    const double STEP = 1.0 / 60.0;
-    const double RATE = 28.0;                            // ~36 ms time constant
-    double remaining = dt;
-    while (remaining > 1e-6) {
-        double h = remaining > STEP ? STEP : remaining;
-        remaining -= h;
-        double k = 1.0 - exp(-h * RATE);                 // fraction of distance this substep
+    // ease every scroll offset toward its target with the closed-form trajectory
+    {
+        const double RATE = 28.0;                            // ~36 ms time constant
+        double now = apex_ui_monotonic_seconds();
         for (int i = 0; i < ctx->state.count; i++) {
             WidgetState* s = &ctx->state.entries[i];
-            if (s->scroll_y == s->scroll_target) continue;  // already settled
-            double diff = s->scroll_target - s->scroll_y;
-            if (fabs(diff) < 0.5) {
-                s->scroll_y = s->scroll_target;          // snap: kill the asymptotic tail
-            } else {
-                s->scroll_y += diff * k;                 // ease toward the target
+            if (s->scroll_target != s->scroll_last_target) {
+                s->scroll_last_target = s->scroll_target;    // input: re-anchor now
+                s->scroll_anchor_t    = now;
+                s->scroll_anchor_v    = s->scroll_y;
             }
+            if (s->scroll_y == s->scroll_target) continue;   // already settled
+            double t = now - s->scroll_anchor_t;
+            if (t <= 0.0) continue;                           // anchored this tick
+            if (t > 1.0) {
+                s->scroll_y = s->scroll_target;              // tail cutoff: settled
+                continue;
+            }
+            double v = s->scroll_target +
+                       (s->scroll_anchor_v - s->scroll_target) * exp(-RATE * t);
+            if (fabs(v - s->scroll_target) < 0.5)
+                v = s->scroll_target;                        // snap the asymptotic tail
+            s->scroll_y = v;
         }
     }
 
@@ -240,8 +272,10 @@ void ui_tick(UiContext* ctx, double dt) {
         double old_phase = s->blink_phase;               // remember for boundary detection
         s->blink_phase += dt;                            // advance the blink clock
         if (s->blink_phase >= 1.0) s->blink_phase -= 1.0;// wrap at one second
-        if ((old_phase < 0.5) != (s->blink_phase < 0.5)) // crossed the visibility edge
+        if ((old_phase < 0.5) != (s->blink_phase < 0.5)) {// crossed the visibility edge
             ctx->redraw_needed = true;                   // schedule a repaint
+            ctx->caret_blinked = true;                            // blit frames pay it
+        }
     }
 
     // wk_tabs drag animation
@@ -343,7 +377,19 @@ void ui_tick(UiContext* ctx, double dt) {
 
         if (tabs_moved) {
             ctx->redraw_needed = true;
-            ctx->full_repaint  = true;   // transient: only during a drag
+            // the drag repaints the strip it happens in, not the window
+            for (int i = 0; i < ctx->pool_used; i++) {
+                Widget* tw = &ctx->pool[i];
+                if (tw->kind != WK_TABS || !tw->visible) continue;
+                int x  = (int)floorf(tw->x + 0.5f) - 2;
+                int y  = (int)floorf(tw->y + 0.5f) - 2;
+                int ww = (int)floorf(tw->w + 0.5f) + 4;
+                if (tw->tab_drag_idx >= 0) {               // tab follows the pointer
+                    x  = 0;                                // anywhere on this row
+                    ww = ctx->win_w;
+                }
+                ui_overlay_damage_add(ctx, x, y, ww, UI_TABS_H + 4);
+            }
         }
     }
 
@@ -389,8 +435,10 @@ void ui_tick(UiContext* ctx, double dt) {
             double old_phase = d->blink_phase;                   // remember for boundary detection
             d->blink_phase += dt;                                // advance the blink clock
             if (d->blink_phase >= 1.0) d->blink_phase -= 1.0;    // wrap at one second
-            if ((old_phase < 0.5) != (d->blink_phase < 0.5))     // crossed the visibility edge
+            if ((old_phase < 0.5) != (d->blink_phase < 0.5)) {   // crossed the edge
                 ctx->redraw_needed = true;                       // schedule a repaint
+                ctx->caret_blinked = true;                                // blit frames pay it
+            }
         }
     }
 }

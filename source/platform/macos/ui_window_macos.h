@@ -44,7 +44,7 @@ struct UiWindow {
     int       point_h;
     double    backing_scale;         // always 1.0 for now
 
-    CGImageRef cg_image;             // image cached for the current frame
+    CGColorSpaceRef cg_space;        // device rgb colorspace, cached across presents
 
     bool     open;                   // false once closed
     bool     decorated;              // false = custom titlebar

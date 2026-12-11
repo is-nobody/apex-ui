@@ -55,6 +55,32 @@ static int draw_title_fitted(UiContext* ctx, int region_left, int region_right,
     return (int)total;
 }
 
+// rect of titlebar button id (1 min, 2 max, 3 close); false without custom chrome
+bool ui_titlebar_button_rect(UiContext* ctx, int id,
+                             int* out_x, int* out_y, int* out_w, int* out_h) {
+    if (!ctx->custom_chrome || id < 1 || id > 3) return false;   // nothing to hit
+    int w = ctx->win_w;
+    int h = UI_TITLEBAR_H;
+    if (w <= 0 || h <= 0) return false;                          // degenerate surface
+
+    // same layout the renderer uses, so damage rects match the drawn buttons
+    const int sz  = UI_TB_BTN_SZ;
+    const int gap = UI_TB_BTN_GAP;
+    const int pr  = UI_TB_BTN_PAD;
+    int by  = (h - sz) / 2;
+    if (by < UI_TB_RESIZE) by = UI_TB_RESIZE;                    // keep clear of the resize strip
+    int bx3 = w - pr - sz;
+    int bx2 = bx3 - gap - sz;
+    int bx1 = bx2 - gap - sz;
+
+    int xs[3] = { bx1, bx2, bx3 };                               // min, max, close
+    *out_x = xs[id - 1];
+    *out_y = by;
+    *out_w = sz;
+    *out_h = sz;
+    return true;
+}
+
 // paints the custom titlebar across the top of the framebuffer
 void ui_render_titlebar(UiContext* ctx) {
     if (!ctx->custom_chrome) return;                     // feature disabled

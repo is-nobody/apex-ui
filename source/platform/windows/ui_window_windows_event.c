@@ -7,6 +7,7 @@
 
 #include "ui_window_windows.h"
 #include "ui_theme.h"
+#include "apex_ui_value.h"                      // monotonic clock for pacing
 #include <string.h>
 #include <stdint.h>
 
@@ -319,6 +320,55 @@ bool ui_window_wait(UiWindow* w, int timeout_ms) {
     DWORD ret = MsgWaitForMultipleObjects(0, NULL, FALSE,
                                           (DWORD)timeout_ms, QS_ALLINPUT);
     return ret == WAIT_OBJECT_0;                         // true when input is available
+}
+
+// the sdk headers gate the flag behind an ntddi the project does not set
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x2
+#endif
+
+// high-resolution pacing timer, created lazily on first use and kept for the process lifetime
+static HANDLE pace_timer(void) {
+    static HANDLE timer = INVALID_HANDLE_VALUE;         // sentinel: not created yet
+    if (timer == INVALID_HANDLE_VALUE) {
+        timer = CreateWaitableTimerExW(NULL, NULL,
+                                       CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                       TIMER_ALL_ACCESS); // win10 1803+: sub-ms fires
+        if (!timer)                                     // older system: plain timer
+            timer = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS);
+    }
+    return timer;
+}
+
+// waits until the absolute monotonic deadline, sub-millisecond accurate
+bool ui_window_wait_until(UiWindow* w, double deadline) {
+    if (w->pending_set) return true;                    // already have an event
+    HANDLE timer = pace_timer();
+    double now = apex_ui_monotonic_seconds();
+    while (now < deadline) {
+        double remaining = deadline - now;
+        if (timer) {                                     // timer + input, waited together
+            LARGE_INTEGER due;
+            due.QuadPart = (LONGLONG)(-remaining * 1e7);   // relative, 100 ns units
+            SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE);
+            DWORD ret = MsgWaitForMultipleObjectsEx(1, &timer, INFINITE,
+                                                   QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            if (ret == WAIT_OBJECT_0 + 1) return true;    // input beat the deadline
+        } else if (remaining > 0.0015) {                 // legacy: coarse wait first
+            DWORD ms = (DWORD)((remaining - 0.0015) * 1000.0);
+            if (MsgWaitForMultipleObjectsEx(0, NULL, ms,
+                                            QS_ALLINPUT, MWMO_INPUTAVAILABLE)
+                    == WAIT_OBJECT_0)
+                return true;                             // input beat the deadline
+        } else {
+            Sleep(1);                                    // legacy tail: shortest sleep step
+        }
+        MSG probe;
+        if (w->pending_set) return true;                // window procedure produced one
+        if (PeekMessageW(&probe, w->hwnd, 0, 0, PM_NOREMOVE)) return true;  // queue holds one
+        now = apex_ui_monotonic_seconds();
+    }
+    return w->pending_set;                               // deadline passed
 }
 
 // translates the next native event into a ui window event

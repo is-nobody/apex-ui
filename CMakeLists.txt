@@ -18,6 +18,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # options
 option(APEXUI_BUILD_SHARED "Build Apex UI as a shared library instead of static" OFF)
+option(APEXUI_ENABLE_METRICS "Compile the debug instrumentation counters into the library" OFF)
 
 # platform window backend + libs
 set(APEXUI_WINDOW_SOURCES)
@@ -41,7 +42,8 @@ elseif(APPLE)
         "-framework Cocoa"
         "-framework CoreGraphics"
         "-framework CoreText"
-        "-framework CoreFoundation")
+        "-framework CoreFoundation"
+        "-framework CoreVideo")
 elseif(ANDROID)
     # android backend: native activity glue + software surface
     list(APPEND APEXUI_WINDOW_SOURCES
@@ -64,6 +66,10 @@ else()
         X11::X11
         X11::Xext
         Fontconfig::Fontconfig)
+    # xrandr exposes the mode's dot clock
+    if(X11_Xrandr_FOUND)
+        list(APPEND APEXUI_PLATFORM_LIBS X11::Xrandr)
+    endif()
 endif()
 
 # portable library sources (apex_ui.c / apex_ui.cpp are the public api)
@@ -82,6 +88,7 @@ set(APEXUI_SOURCES
     source/core/ui_widget.c
     source/core/ui_build.c
     source/core/ui_runtime.c
+    source/core/ui_metrics.c
 
     source/widgets/ui_input.c
     source/widgets/ui_dialog.c
@@ -102,6 +109,7 @@ set(APEXUI_SOURCES
 
     source/render/ui_painter.c
     source/render/ui_render.c
+    source/render/ui_blit.c
     source/render/ui_render_dialog.c
     source/render/ui_render_notif.c
     source/render/ui_titlebar.c
@@ -138,6 +146,16 @@ target_include_directories(apex-ui
 
 # baseline warnings and posix compatibility
 set(BASE_FLAGS -Wall -Wextra -D_DEFAULT_SOURCE)
+
+# verbose instrumentation counters
+if(APEXUI_ENABLE_METRICS)
+    target_compile_definitions(apex-ui PRIVATE APEXUI_ENABLE_METRICS=1)
+endif()
+
+# refresh-rate query on x11
+if(NOT WIN32 AND NOT APPLE AND NOT ANDROID AND X11_Xrandr_FOUND)
+    target_compile_definitions(apex-ui PRIVATE UI_HAVE_XRANDR=1)
+endif()
 
 # applies gcc/clang-specific performance and base flags
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

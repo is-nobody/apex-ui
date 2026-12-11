@@ -11,8 +11,10 @@
 
 #ifdef _WIN32
 #include <sys/timeb.h>
+#include <windows.h>                              // queryperformancecounter clock
 #else
 #include <sys/time.h>
+#include <time.h>                                // clock_gettime monotonic clock
 #endif
 
 // djb2 hash function for string interning
@@ -460,5 +462,24 @@ double apex_ui_now_seconds(void) {
     struct timeval tv;                                  // timeval buffer
     gettimeofday(&tv, NULL);                            // read wall clock
     return (double)tv.tv_sec + (double)tv.tv_usec / 1000000.0;  // combine into seconds
+#endif
+}
+
+// returns monotonic time in seconds; the source every animation clock uses
+double apex_ui_monotonic_seconds(void) {
+#ifdef _WIN32
+    static LARGE_INTEGER freq;                          // qpc ticks per second
+    LARGE_INTEGER c;
+    if (freq.QuadPart == 0) QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)freq.QuadPart;
+#elif defined(__APPLE__)
+    struct timespec ts;                                 // mach uptime clock
+    clock_gettime(CLOCK_UPTIME_RAW, &ts);               // no ntp jumps, sleeps excluded
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+#else
+    struct timespec ts;                                 // posix monotonic clock
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 #endif
 }

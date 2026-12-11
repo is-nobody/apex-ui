@@ -123,6 +123,33 @@ static void tree_draw_disclosure(int x, int y, bool expanded, uint32_t c) {
     }
 }
 
+// refreshes the hovered row after content scrolled under a stationary cursor
+bool tree_hover_after_scroll(UiContext* ctx, Widget* w, int px, int py,
+                             int* out_old, int* out_new) {
+    if (!w || w->kind != WK_TREE || w->tree_node_count <= 0) return false;
+    if (!w->hovered) return false;                       // hover belongs elsewhere
+
+    // row under the pointer using the current, already-scrolled geometry
+    int row = -1;
+    if (px >= (int)w->x && px < (int)w->x + (int)w->w) {
+        int local_y = py - (int)w->y - UI_TREE_PAD;     // skip the inner top pad
+        if (local_y >= 0) {
+            row = local_y / UI_TREE_ROW_H;
+            if (row >= w->tree_node_count) row = -1;    // below the last row
+        }
+    }
+
+    int old = w->hover_row;                              // row the render believes
+    if (row == old) return false;                        // nothing to resync
+
+    WidgetState* s = ui_state_get(ctx, w->id);
+    s->hover_row = row;                                  // state follows the content
+    w->hover_row  = row;                                 // renderer reads this one
+    *out_old = old;
+    *out_new = row;
+    return true;
+}
+
 // emits the click, right-click or change event for a press on the tree widget
 void tree_handle_press(UiContext* ctx, Widget* w, int button) {
     int ly = ctx->input.y - (int)w->y;

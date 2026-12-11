@@ -107,6 +107,7 @@ struct Widget {
     int    hover_row;                    // wk_tree: hovered row index, -1 = none
     bool   checked;                      // checkbox state
     double num_min, num_max;             // number_input bounds
+    double num_step;                      // number_input increment per wheel notch / key / button
 
     // wk_dropdown state
     Str*   drop_options;                // arena-owned array of option labels
@@ -186,6 +187,10 @@ typedef struct {
     int      last_ensure_cursor;// cursor position at last ensure_visible tick
     double   scroll_y;          // saved scroll offset, animated toward scroll_target
     double   scroll_target;     // offset the smooth scroll animation eases toward
+    double   scroll_anchor_t;   // monotonic time the current ease anchored at
+    double   scroll_anchor_v;   // scroll offset when the ease anchored
+    double   scroll_last_target;// target as seen by the previous tick
+    int      snap_q_scroll;     // quantized offset on screen at the last paint
     double   blink_phase;       // cursor blink animation phase
     double   tooltip_hover_start;// wall-clock when hovering started, 0 = idle
     bool     drop_open;         // dropdown expanded state persisted across frames
@@ -230,6 +235,7 @@ typedef struct {
     int  x, y;  // last known pointer position
     bool lmb;   // left mouse button held
     int  mods;  // modifier bitmask (shift/ctrl/alt)
+    bool seen;  // a native event reported the position at least once
 } InputState;   // aggregated pointer and modifier state
 
 typedef enum {
@@ -261,6 +267,15 @@ typedef struct {
 typedef struct {
     int x, y, w, h;
 } DamageRect;
+
+// overlay rects that can pend until the next damage pass before folding in
+#define UI_OVERLAY_DAMAGE_MAX 16
+
+// pure-translation widgets a single diff can record for motion blits
+#define UI_MOTION_MAX 8
+
+// viewports a scroll blit moved in one frame
+#define UI_BLIT_PRESENT_MAX 8
 
 // one entry in the per-frame widget snapshot used for damage detection
 typedef struct {
@@ -346,7 +361,7 @@ typedef enum {
     UK_COLUMNS, UK_ROWS, UK_STRIPE, UK_HEADER, UK_NODES, UK_SELECTED,
     UK_INDENT, UK_EXPANDED, UK_TABS, UK_CLOSEABLE, UK_ADD_BUTTON, UK_REORDER,
     UK_TOOLTIP, UK_TOOLTIP_DELAY, UK_LEFT, UK_RIGHT, UK_TEXT, UK_TITLE,
-    UK_COLLAPSED, UK_GUTTER, UK_RESIZABLE, UK_COUNT
+    UK_COLLAPSED, UK_GUTTER, UK_RESIZABLE, UK_STEP, UK_COUNT
 } UiKeyId;
 
 // modal dialog
@@ -517,6 +532,7 @@ typedef struct UiContext {
 
     uint64_t   scrollbar_drag_id;           // scroll container whose thumb is dragged, 0 = none
     int        scrollbar_drag_start_y;      // pointer y at press time
+    int        scrollbar_drag_start_x;      // pointer x at press time (hscroll thumbs)
     double     scrollbar_drag_start_scroll; // scroll offset at press time
 
     int        resize_panel_start_x;        // pointer x at panel resize press time
@@ -550,6 +566,56 @@ typedef struct UiContext {
     DamageRect*   damage;       // pending damage rects for this repaint
     int           damage_count;
     int           damage_cap;
+
+    // overlays (tooltip / context menu / menu bar) that appeared, moved or
+    // vanished record their old and/or new footprint here
+    DamageRect overlay_damage[UI_OVERLAY_DAMAGE_MAX];
+    int        overlay_damage_count;
+
+    // last tooltip box drawn on screen
+    int        tooltip_last_x, tooltip_last_y;
+    int        tooltip_last_w, tooltip_last_h;
+    bool       tooltip_last_valid;
+
+    // true when a caret blink edge crossed since the last paint
+    bool       caret_blinked;
+
+    // true when an appearance-only change landed since the last real frame
+    bool       appearance_dirty;
+
+    // pure translations
+    struct {
+        uint64_t   id;          // widget that moved
+        DamageRect old_r;       // snapshot rect at the previous position
+        DamageRect new_r;       // snapshot rect at the current position
+    } motion_blits[UI_MOTION_MAX];
+    int        motion_blit_count;
+
+    // viewports the scroll-blit pass shifted this frame
+    DamageRect blit_present[UI_BLIT_PRESENT_MAX];
+    int        blit_present_count;
+
+    // display-slot pacing state
+    double   pace_anchor;        // monotonic time a display slot aligns with
+    double   pace_period;        // seconds between slots, backend-sourced
+    double   pace_period_scale;  // > 1 when degraded below the panel rate
+    double   pace_period_at;     // monotonic time of the last period query
+    double   pace_last_slot;     // slot time the current wait targets
+    double   pace_work_t0;       // wait exit, frame stopwatch anchors here
+    int      pace_k;             // one real frame every k slots
+    int      pace_k_pos;         // slot counter inside the current streak
+    int      pace_k_comfort;     // consecutive comfortable slots at this k
+    uint32_t pace_miss_window;   // last 10 slot deadlines as a miss bitmask
+    bool     pace_anchor_valid;  // anchor was initialized at least once
+    bool     pace_period_valid;  // period came from the backend at least once
+    bool     pace_phase_known;   // backend ever reported a vsync phase sample
+
+    // base frame cached behind an active dialog fade
+    uint32_t* dlg_base;          // pixels of the tree + chrome, without the dialog
+    int       dlg_base_w, dlg_base_h, dlg_base_stride;
+    uint64_t  dlg_base_hash;     // descriptor hash it was rendered from
+    long      dlg_base_geom;     // geometry generation it was rendered at
+    bool      dlg_base_valid;
 
     // reused id->index map for the damage diff, rebuilt every frame from snap_prev
     int*     snap_prev_index;     // hash slot -> index into snap_prev->entries
@@ -636,6 +702,12 @@ void ui_render_frame(UiContext* ctx);
 // advance animated state by dt seconds
 void ui_tick(UiContext* ctx, double dt);
 
+// true while the main window animates
+bool ui_animating_main(UiContext* ctx);
+
+// true while a tooltip timer is pending for the hovered widget
+bool ui_tooltip_timer_pending(UiContext* ctx);
+
 // fetch or create per-widget persistent state
 WidgetState* ui_state_get(UiContext* ctx, uint64_t id);
 
@@ -672,6 +744,9 @@ void ui_damage_finalize(UiContext* ctx);
 
 // swap current and previous snapshots so the next frame diffs against this one
 void ui_damage_swap(UiContext* ctx);
+
+// records a rect an overlay touched so the next damage pass repaints it
+void ui_overlay_damage_add(UiContext* ctx, int x, int y, int w, int h);
 
 // release every damage-tracking allocation owned by the context
 void ui_damage_free(UiContext* ctx);
@@ -758,6 +833,10 @@ bool ui_menubar_has_open(UiContext* ctx);
 // paint the top bar inside the titlebar and any open dropdowns below it
 void ui_menubar_render(UiContext* ctx);
 
+// rect of the top-bar label for index i, or the "..." chip when i < 0
+bool ui_menubar_item_rect(UiContext* ctx, int i,
+                          int* out_x, int* out_y, int* out_w, int* out_h);
+
 // pointer moved: returns true when the bar absorbed the event
 bool ui_menubar_handle_mousemove(UiContext* ctx, int x, int y);
 
@@ -778,6 +857,9 @@ void ui_context_menu_free(UiContext* ctx);
 
 // true when a context menu is currently on screen
 bool ui_context_menu_has_open(UiContext* ctx);
+
+// rect covered by the open context menu and its submenu chain; false when closed
+bool ui_context_menu_rect(UiContext* ctx, int* out_x, int* out_y, int* out_w, int* out_h);
 
 // paints the open context menu and its submenu chain
 void ui_context_menu_render(UiContext* ctx);

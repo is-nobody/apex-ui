@@ -16,6 +16,9 @@
 #include <X11/cursorfont.h>
 #include <X11/extensions/XShm.h>
 #include <X11/extensions/sync.h>
+#ifdef UI_HAVE_XRANDR
+#include <X11/extensions/Xrandr.h>               // display refresh-rate query
+#endif
 #include <sys/shm.h>
 #include <sys/ipc.h>
 #include <stdbool.h>
@@ -69,6 +72,10 @@ struct UiWindow {
     int      last_root_y;
     Cursor   resize_cursor[12];      // cached resize cursors, index 0 = unused
     const char* last_cursor_edge;    // last edge passed to set_resize_cursor, null = arrow
+
+    // recent present completion times, monotonic seconds
+    double   present_t[8];
+    int      present_n;
 };
 
 // swallow x errors that can occur during optional shm setup or clipboard exchange

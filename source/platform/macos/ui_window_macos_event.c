@@ -6,8 +6,10 @@
 #ifdef __APPLE__
 
 #include "ui_window_macos.h"
+#include "apex_ui_value.h"                    // monotonic clock for pacing
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>                              // nanosleep pacing steps
 #include <ApplicationServices/ApplicationServices.h>
 
 // lookup a class by name
@@ -346,6 +348,33 @@ bool ui_window_wait(UiWindow* w, int timeout_ms) {
             return has_saved_for(w->ns_window) ? true : false;  // report saved or timed out
         }
     }
+}
+
+// waits until the absolute monotonic deadline, sub-millisecond accurate once close
+bool ui_window_wait_until(UiWindow* w, double deadline) {
+    if (!w || !w->ns_window) return false;                   // null guard
+    if (w->pending_set) return true;                         // event already queued
+    if (has_saved_for(w->ns_window)) return true;            // saved events already pending
+
+    double now = apex_ui_monotonic_seconds();
+    while (now < deadline) {
+        double remaining = deadline - now;
+        if (remaining > 0.0015) {                            // coarse wait until close
+            id ev = dequeue_event(remaining - 0.0015);       // block for most of it
+            if (ev) {
+                id ev_win = ((id (*)(id, SEL))objc_msgSend)(ev, OBJC_SEL("window"));
+                save_event(ev, ev_win);                      // stash for our poll
+                if (ev_win == w->ns_window) return true;     // ours: ready to poll
+            }
+        } else {
+            struct timespec ts = { 0, 200000 };              // ~200 us pacing step
+            nanosleep(&ts, NULL);
+        }
+        if (w->pending_set) return true;                     // delegate queued one
+        if (has_saved_for(w->ns_window)) return true;        // probe the stash each step
+        now = apex_ui_monotonic_seconds();
+    }
+    return has_saved_for(w->ns_window);                      // deadline passed
 }
 
 // polls the shared queue and translates the next event for this window

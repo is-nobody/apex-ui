@@ -182,4 +182,7 @@ Value* uival_table_keys(Table* table, int* out_count);
 // returns current wall-clock time in seconds
 double apex_ui_now_seconds(void);
 
+// returns monotonic time in seconds; never jumps on clock adjustments
+double apex_ui_monotonic_seconds(void);
+
 #endif // APEXUI_VALUE_H

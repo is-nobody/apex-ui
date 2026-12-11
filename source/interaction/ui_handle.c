@@ -66,6 +66,13 @@ static const char* titlebar_resize_edge(UiContext* ctx, int x, int y) {
     return NULL;
 }
 
+// damages the rect of a titlebar button whose hover or press state changed
+static void titlebar_button_overlay(UiContext* ctx, int id) {
+    int x, y, w, h;
+    if (ui_titlebar_button_rect(ctx, id, &x, &y, &w, &h))
+        ui_overlay_damage_add(ctx, x, y, w, h);
+}
+
 // translates a raw window event into ui-layer events and state changes
 void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
     switch (e->kind) {
@@ -82,7 +89,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             break;
         }
         case UW_EV_RESIZE: {                                      // window resized
-            ctx->last_resize_at = apex_ui_now_seconds();             // mark the burst
+            ctx->last_resize_at = apex_ui_monotonic_seconds();           // mark the burst
 #ifdef _WIN32
             // win32: the paint callback fires synchronously
             bool already_done = (ctx->win_w == e->w &&
@@ -105,7 +112,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             ctx->pending_resize    = true;
             ctx->pending_resize_w  = e->w;
             ctx->pending_resize_h  = e->h;
-            ctx->pending_resize_at = apex_ui_now_seconds();
+            ctx->pending_resize_at = apex_ui_monotonic_seconds();
 
             if (!already_done)
                 ctx->redraw_needed = true;
@@ -114,17 +121,15 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
         case UW_EV_MOUSEMOVE: {                                   // pointer moved
             ctx->input.x = e->x;                                  // track current pointer
             ctx->input.y = e->y;
+            ctx->input.seen = true;                               // position is real now
 
             // any pointer motion hides a shown tooltip
-            if (ctx->tooltip_shown_id) {
-                ctx->tooltip_shown_id = 0;
-                ctx->full_repaint     = true;                     // erase the stale box
-                ctx->redraw_needed    = true;
-            }
+            if (ctx->tooltip_shown_id)
+                ui_tooltip_hide(ctx);                          // damages its own old rect
             if (ctx->hovered_id) {
                 for (int i = 0; i < ctx->state.count; i++)
                     if (ctx->state.entries[i].id == ctx->hovered_id) {
-                        ctx->state.entries[i].tooltip_hover_start = apex_ui_now_seconds();
+                        ctx->state.entries[i].tooltip_hover_start = apex_ui_monotonic_seconds();
                         break;
                     }
             }
@@ -166,8 +171,10 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             if (ctx->custom_chrome) {
                 edge = titlebar_resize_edge(ctx, e->x, e->y);
                 int hot = titlebar_button_at(ctx, e->x, e->y);
-                if (hot != ctx->tb_hot) {
+                if (hot != ctx->tb_hot) {                     // button hover switched
+                    if (ctx->tb_hot) titlebar_button_overlay(ctx, ctx->tb_hot);
                     ctx->tb_hot = hot;
+                    if (hot) titlebar_button_overlay(ctx, hot);
                     ctx->redraw_needed = true;
                 }
             }
@@ -217,7 +224,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                             if (track_h > 0) {
                                 double scroll_delta = ((double)dy / track_h) * maxs;
                                 double new_scroll = ctx->scrollbar_drag_start_scroll + scroll_delta;
-                                
+
                                 if (new_scroll < 0) new_scroll = 0;
                                 if (new_scroll > maxs) new_scroll = maxs;
 
@@ -225,7 +232,32 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                                 s->scroll_target = new_scroll;
                                 s->scroll_y      = new_scroll;
                                 sc->scroll_y     = new_scroll;
-                                
+
+                                ctx->geometry_dirty = true;
+                                ctx->redraw_needed  = true;
+                            }
+                        }
+                    } else if (sc->kind == WK_HSCROLL) {      // horizontal thumb drag
+                        int ww = (int)floorf(sc->w + 0.5f);
+                        double maxs = sc->content_h - ww;
+                        if (maxs > 0) {
+                            int tw = (int)(ww * (ww / sc->content_h));
+                            if (tw < 24) tw = 24;
+                            int track_w = ww - tw;
+                            int dx = e->x - ctx->scrollbar_drag_start_x;
+
+                            if (track_w > 0) {
+                                double scroll_delta = ((double)dx / track_w) * maxs;
+                                double new_scroll = ctx->scrollbar_drag_start_scroll + scroll_delta;
+
+                                if (new_scroll < 0) new_scroll = 0;
+                                if (new_scroll > maxs) new_scroll = maxs;
+
+                                WidgetState* s = ui_state_get(ctx, sc->id);
+                                s->scroll_target = new_scroll;
+                                s->scroll_y      = new_scroll;
+                                sc->scroll_y     = new_scroll;
+
                                 ctx->geometry_dirty = true;
                                 ctx->redraw_needed  = true;
                             }
@@ -250,7 +282,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                             if (track_h > 0) {
                                 double scroll_delta = ((double)dy / track_h) * maxs;
                                 double new_scroll = ctx->scrollbar_drag_start_scroll + scroll_delta;
-                                
+
                                 if (new_scroll < 0) new_scroll = 0;
                                 if (new_scroll > maxs) new_scroll = maxs;
 
@@ -258,7 +290,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                                 s->scroll_target = new_scroll;
                                 s->scroll_y      = new_scroll;
                                 sc->scroll_y     = new_scroll;
-                                
+
                                 ctx->geometry_dirty = true;
                                 ctx->redraw_needed  = true;
                             }
@@ -336,7 +368,10 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                 int dh = w->drop_option_count * UI_INPUT_H;
                 if (e->x >= bx && e->x < bx + bw &&
                     e->y >= by + bh && e->y < by + bh + dh) {
+                    // option highlight is an appearance change outside any
+                    // blit region: a synth frame must not swallow it
                     ctx->redraw_needed = true;
+                    ctx->appearance_dirty = true;
                     break;
                 }
             }
@@ -365,6 +400,10 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                     }
                     ctx->hovered_id = new_hover;
                     ctx->redraw_needed = true;
+                    // the hover highlight lives in the widget state and no
+                    // event lands in the queue for it: mark the appearance
+                    // so a synth frame cannot swallow the highlight change
+                    ctx->appearance_dirty = true;
                 }
 
                 // wk_tree: track which row is under the pointer
@@ -380,25 +419,31 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                         ts->hover_row = row;
                         h->hover_row  = row;
                         ctx->redraw_needed = true;
+                        ctx->appearance_dirty = true;   // row highlight: same rule
                     }
                 }
 
                 // wk_tabs: feed the hovered widget, plus any tabs widget with an active drag
                 if (h && h->kind == WK_TABS) {
-                    if (tabs_handle_mousemove(ctx, h, e->x, e->y))
+                    if (tabs_handle_mousemove(ctx, h, e->x, e->y)) {
                         ctx->redraw_needed = true;
+                        ctx->appearance_dirty = true;   // strip hover: same rule
+                    }
                 }
                 for (int i = 0; i < ctx->pool_used; i++) {
                     Widget* tw = &ctx->pool[i];
                     if (tw->kind != WK_TABS) continue;
                     if (tw == h) continue;              // already fed above
                     if (tw->tab_drag_idx >= 0) {
-                        if (tabs_handle_mousemove(ctx, tw, e->x, e->y))
+                        if (tabs_handle_mousemove(ctx, tw, e->x, e->y)) {
                             ctx->redraw_needed = true;
+                            ctx->appearance_dirty = true;
+                        }
                     } else if (tw->tab_hover_idx >= 0) {
                         tw->tab_hover_idx   = -1;
                         tw->tab_hover_close = false;
                         ctx->redraw_needed  = true;
+                        ctx->appearance_dirty = true;   // hover left the strip
                     }
                 }
             }
@@ -406,15 +451,12 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
         }
         case UW_EV_MOUSEDOWN:
             // any click dismisses a shown tooltip
-            if (ctx->tooltip_shown_id) {
-                ctx->tooltip_shown_id = 0;
-                ctx->full_repaint     = true;                     // erase the stale box
-                ctx->redraw_needed    = true;
-            }
+            if (ctx->tooltip_shown_id)
+                ui_tooltip_hide(ctx);                              // damages its own old rect
             if (ctx->hovered_id) {
                 for (int i = 0; i < ctx->state.count; i++)
                     if (ctx->state.entries[i].id == ctx->hovered_id) {
-                        ctx->state.entries[i].tooltip_hover_start = apex_ui_now_seconds();
+                        ctx->state.entries[i].tooltip_hover_start = apex_ui_monotonic_seconds();
                         break;
                     }
             }
@@ -422,6 +464,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             if (e->button == 3) {                                 // right button
                 ctx->input.x = e->x;
                 ctx->input.y = e->y;
+                ctx->input.seen = true;                           // position is real now
 
                 if (ui_context_menu_handle_mousedown(ctx, e->x, e->y))
                     break;                                        // menu dismissed or handled
@@ -435,6 +478,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             if (e->button == 1) {                                 // left button only
                 ctx->input.x = e->x;
                 ctx->input.y = e->y;
+                ctx->input.seen = true;                           // position is real now
 
                 if (ui_context_menu_handle_mousedown(ctx, e->x, e->y))
                     break;                                        // left-click also dismisses a menu
@@ -470,6 +514,23 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                             e->y >= ty && e->y < ty + th) {
                             ctx->scrollbar_drag_id = w->id;
                             ctx->scrollbar_drag_start_y = e->y;
+                            ctx->scrollbar_drag_start_scroll = w->scroll_y;
+                            ctx->input.lmb = true;
+                            hit_scrollbar = true;
+                            break;
+                        }
+                    } else if (w->kind == WK_HSCROLL && w->content_h > (float)ww) {
+                        int sb_y = wy + hh - UI_SCROLL_W;   // horizontal scrollbar strip
+                        double maxs = w->content_h - ww;
+                        double t = maxs > 0 ? w->scroll_y / maxs : 0;
+                        int tw = (int)(ww * (ww / w->content_h));
+                        if (tw < 24) tw = 24;
+                        int tx = wx + (int)(t * (ww - tw));
+
+                        if (e->x >= tx && e->x < tx + tw &&
+                            e->y >= sb_y && e->y < sb_y + UI_SCROLL_W) {
+                            ctx->scrollbar_drag_id = w->id;
+                            ctx->scrollbar_drag_start_x = e->x;
                             ctx->scrollbar_drag_start_scroll = w->scroll_y;
                             ctx->input.lmb = true;
                             hit_scrollbar = true;
@@ -595,6 +656,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                 int tbtn = titlebar_button_at(ctx, e->x, e->y);
                 if (tbtn) {
                     ctx->tb_active = tbtn;
+                    titlebar_button_overlay(ctx, tbtn);          // pressed look appears
                     ctx->redraw_needed = true;
                     break;
                 }
@@ -665,8 +727,8 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                             if (e->x >= left_btn_end && e->x < right_btn_start) {
                                 // clicked the text field, fall through to normal input handling
                             } else {
-                                // clicked the left/right step buttons
-                                double step = (e->x >= right_btn_start) ? 1.0 : -1.0;
+                                // clicked the left/right step buttons: one configured step each
+                                double step = (e->x >= right_btn_start) ? h->num_step : -h->num_step;
                                 ui_number_step(ctx, h, step);
                                 ctx->focused_id = h->id;
                                 for (int i = 0; i < ctx->pool_used; i++)
@@ -693,7 +755,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                             else
                                 off = input_hit_offset(ctx, h, local_x);
 
-                            double now = apex_ui_now_seconds();
+                            double now = apex_ui_monotonic_seconds();
                             bool is_double = (h->id == ctx->last_click_id) &&
                                              (now - ctx->last_click_time) < 0.4;
                             ctx->last_click_id   = h->id;         // remember for next click
@@ -746,6 +808,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                     int was = ctx->tb_active;
                     int hot = titlebar_button_at(ctx, e->x, e->y);
                     ctx->tb_active = 0;
+                    titlebar_button_overlay(ctx, was);           // pressed look vanishes
                     if (hot == was) {
                         if (was == 1)      ui_window_minimize(ctx->window);
                         else if (was == 2) {
@@ -819,15 +882,12 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             break;
         case UW_EV_SCROLL: {                                      // wheel scrolled
             // any scroll dismisses a shown tooltip
-            if (ctx->tooltip_shown_id) {
-                ctx->tooltip_shown_id = 0;
-                ctx->full_repaint     = true;                     // erase the stale box
-                ctx->redraw_needed    = true;
-            }
+            if (ctx->tooltip_shown_id)
+                ui_tooltip_hide(ctx);                              // damages its own old rect
             if (ctx->hovered_id) {
                 for (int i = 0; i < ctx->state.count; i++)
                     if (ctx->state.entries[i].id == ctx->hovered_id) {
-                        ctx->state.entries[i].tooltip_hover_start = apex_ui_now_seconds();
+                        ctx->state.entries[i].tooltip_hover_start = apex_ui_monotonic_seconds();
                         break;
                     }
             }
@@ -843,15 +903,19 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                     int inner_h   = (int)h->h - 12;
                     int max_scroll = content_h - inner_h;
                     if (max_scroll > 0) {                     // only eat the wheel if it scrolls
-                        s->scroll_target += e->scroll_dy * UI_LINE_H;
-                        if (s->scroll_target < 0)          s->scroll_target = 0;
-                        if (s->scroll_target > max_scroll) s->scroll_target = max_scroll;
+                        double target = s->scroll_target + e->scroll_dy * UI_LINE_H;
+                        if (target < 0)          target = 0;
+                        if (target > max_scroll) target = max_scroll;
+                        // user scroll input answers in full, in its own frame
+                        s->scroll_target = target;
+                        s->scroll_y      = target;
+                        h->scroll_y      = (float)target;   // this frame paints it
                         ctx->redraw_needed = true;
                         break;
                     }
                 }
                 if (h && h->kind == WK_NUMBER_INPUT) {
-                    ui_number_step(ctx, h, -e->scroll_dy);   // wheel up increments, wheel down decrements
+                    ui_number_step(ctx, h, -e->scroll_dy * h->num_step);   // wheel up increments, wheel down decrements; one notch = one configured step
                     ctx->focused_id = h->id;
                     for (int i = 0; i < ctx->pool_used; i++)
                         ctx->pool[i].focused = (ctx->pool[i].id == ctx->focused_id);
@@ -863,11 +927,28 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                     sc = sc->parent;                              // find enclosing scroll container
                 if (sc && sc->kind == WK_VSCROLL) {                // vertical scroll container
                     WidgetState* s = ui_state_get(ctx, sc->id);
-                    s->scroll_target += e->scroll_dy * 40.0;      // push the target, not scroll_y
                     double max = sc->content_h - sc->h;           // max scrollable offset
                     if (max < 0) max = 0;
-                    if (s->scroll_target < 0)   s->scroll_target = 0;    // clamp target to top
-                    if (s->scroll_target > max) s->scroll_target = max;  // clamp target to bottom
+                    double target = s->scroll_target + e->scroll_dy * 40.0;  // push the target
+                    if (target < 0)   target = 0;                 // clamp target to top
+                    if (target > max) target = max;               // clamp target to bottom
+                    // instant response: see the text_area wheel path above
+                    s->scroll_target = target;
+                    s->scroll_y      = target;
+                    sc->scroll_y     = (float)target;
+                    ctx->geometry_dirty = true;                   // children positions changed
+                    ctx->redraw_needed = true;
+                } else if (sc && sc->kind == WK_HSCROLL) {         // horizontal scroll container
+                    WidgetState* s = ui_state_get(ctx, sc->id);
+                    double max = sc->content_h - sc->w;           // max scrollable offset
+                    if (max < 0) max = 0;
+                    double target = s->scroll_target + e->scroll_dy * 40.0;  // wheel drives the strip
+                    if (target < 0)   target = 0;                 // clamp target to left
+                    if (target > max) target = max;               // clamp target to right
+                    // instant response: see the text_area wheel path above
+                    s->scroll_target = target;
+                    s->scroll_y      = target;
+                    sc->scroll_y     = (float)target;
                     ctx->geometry_dirty = true;                   // children positions changed
                     ctx->redraw_needed = true;
                 } else {                                          // no container: emit raw scroll event
@@ -896,8 +977,8 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                     if (w->id != ctx->focused_id) continue;       // skip non-focused
 
                     if (w->kind == WK_NUMBER_INPUT) {
-                        if (e->key == UI_KEY_UP) { ui_number_step(ctx, w, 1.0); break; }
-                        if (e->key == UI_KEY_DOWN) { ui_number_step(ctx, w, -1.0); break; }
+                        if (e->key == UI_KEY_UP)   { ui_number_step(ctx, w,  w->num_step); break; }
+                        if (e->key == UI_KEY_DOWN) { ui_number_step(ctx, w, -w->num_step); break; }
                     }
                     if (w->kind == WK_INPUT || w->kind == WK_NUMBER_INPUT ||
                         w->kind == WK_TEXT_AREA) {                  // input field editing

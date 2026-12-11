@@ -11,17 +11,211 @@
 #include "ui_render.h"
 #include "ui_window.h"
 #include "ui_text.h"
+#include "ui_metrics.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+
+// pace margin subtracted from a slot beyond the measured costs
+#define UI_PACE_MARGIN_SEC 0.0025
+
+// re-query the display rate only every so often as the cheap safety net
+#define UI_PACE_REQUERY_SEC 2.0
+
+// refreshed display period, with the degradation scale applied
+static double ui_pace_period(UiContext* ctx) {
+    double p = ctx->pace_period_valid ? ctx->pace_period : 1.0 / 60.0;
+    if (p < 0.005) p = 0.005;                            // sanity: max 200 hz
+    if (p > 0.100) p = 0.100;                            // sanity: min 10 hz
+    return p * (ctx->pace_period_scale > 0.0 ? ctx->pace_period_scale : 1.0);
+}
+
+// slew the anchor a fraction of the measured vsync error, never a
+// jump; a phase jump is a visible hitch
+static void ui_pace_phase_slew(UiContext* ctx, double last_vsync) {
+    double period = ui_pace_period(ctx);
+    if (period <= 0.001 || last_vsync <= 0.0) return;
+    // residue of (vsync - anchor) modulo the period: 0 when the grid aligns
+    double residue = fmod(last_vsync - ctx->pace_anchor, period);
+    if (residue >  period * 0.5) residue -= period;      // wrap to [-p/2, p/2]
+    if (residue < -period * 0.5) residue += period;
+    double slew = residue / 8.0;                         // one eighth of the error
+    double cap = period / 100.0;                         // clamp to a fraction of a slot
+    if (slew >  cap) slew =  cap;
+    if (slew < -cap) slew = -cap;
+    ctx->pace_anchor += slew;
+}
+
+// re-queries the display period and phase from the backend when stale
+static void ui_pace_refresh(UiContext* ctx) {
+    double now = apex_ui_monotonic_seconds();
+    if (ctx->pace_period_valid && now - ctx->pace_period_at < UI_PACE_REQUERY_SEC)
+        return;                                          // queried recently enough
+    ctx->pace_period_at = now;
+
+    double period, vsync;
+    if (!ui_window_display_timing(ctx->window, &period, &vsync))
+        return;                                          // backend silent: keep defaults
+    if (period <= 0.005 || period > 0.100) return;       // out of sanity range
+
+    if (ctx->pace_period_valid &&
+        fabs(period - ctx->pace_period) > 1e-4)          // rate changed: re-anchor
+        ctx->pace_anchor = vsync > 0.0 ? vsync : now;
+
+    ctx->pace_period = period;
+    ctx->pace_period_valid = true;
+    bool had_phase = ctx->pace_phase_known;
+    ctx->pace_phase_known = (vsync > 0.0);                        // closed loop needs phase
+    if (vsync <= 0.0) return;
+    if (!had_phase) {
+        // first phase sample: adopt it outright. this is not a phase jump,
+        // the loop was open until now, so there is nothing to slip from
+        ctx->pace_anchor = vsync;
+        ctx->pace_anchor_valid = true;
+        return;
+    }
+    ui_pace_phase_slew(ctx, vsync);                             // phase lock
+}
+
+// deadline of the work for the next display slot
+static double ui_pace_next_deadline(UiContext* ctx) {
+    double now = apex_ui_monotonic_seconds();
+    double period = ui_pace_period(ctx);
+    double slot_time;
+    if (ctx->pace_phase_known) {                        // closed loop: anchor grid
+        if (!ctx->pace_anchor_valid) {                   // first arm: anchor here
+            ctx->pace_anchor = now;
+            ctx->pace_anchor_valid = true;
+        }
+        double slots = floor((now - ctx->pace_anchor) / period) + 1.0;
+        slot_time = ctx->pace_anchor + slots * period;
+    } else {
+        // open loop (x11 reports no phase, or no sample has arrived yet)
+        slot_time = ctx->pace_last_slot > 0.0 ? ctx->pace_last_slot + period
+                                              : now + period;
+    }
+    if (slot_time <= now) slot_time = now + period;      // guard against drift
+    if (slot_time <= ctx->pace_last_slot)                // this slot already had
+        slot_time = ctx->pace_last_slot + period;        // its frame: take the next
+
+    double budget = ui_metrics_cost_estimate() + UI_PACE_MARGIN_SEC;
+    if (budget > period * 0.7) budget = period * 0.7;    // leave some slack
+    ctx->pace_last_slot = slot_time;
+    return slot_time - budget;
+}
+
+// count of missed deadlines inside the 10-slot window
+static int ui_pace_misses(UiContext* ctx) {
+    int n = 0;
+    for (uint32_t bits = ctx->pace_miss_window; bits; bits >>= 1)
+        n += (int)(bits & 1u);
+    return n;
+}
+
+// cadence bookkeeping. k is computed from the measured costs
+static void ui_pace_cadence(UiContext* ctx, double slot_error) {
+    ctx->pace_miss_window =
+        ((ctx->pace_miss_window << 1) |
+         (uint32_t)(slot_error > UI_PACE_MARGIN_SEC)) & 0x3FFu;
+
+    if (ctx->pace_k < 1) ctx->pace_k = 1;
+
+    if (!ui_metrics_cost_ready()) return;              // unmeasured: stand still
+
+    double budget = ui_pace_period(ctx) * 0.65;        // headroom, not the raw slot
+    int want = (int)ceil(ui_metrics_cost_estimate() / budget);
+    if (want < 1) want = 1;
+    if (want > 8) want = 8;
+
+    if (want > ctx->pace_k) {                           // measured shortfall: raise now
+        ctx->pace_k = want;                             // k = ceil(real / budget)
+        ctx->pace_k_comfort = 0;
+        return;
+    }
+    int misses = ui_pace_misses(ctx);
+    if (misses >= 2) {                                  // short on the slot: raise now
+        if (ctx->pace_k < 8) {
+            ctx->pace_k++;
+        } else if (misses >= 4 && ctx->pace_period_scale < 4.0) {
+            // rate step: k is already capped and the misses are sustained
+            ctx->pace_period_scale *= 2.0;
+        }
+        ctx->pace_k_comfort = 0;
+        return;
+    }
+    if (++ctx->pace_k_comfort < 30) return;             // not comfortable long enough
+
+    // comfortable: recompute k from the measured costs, never per-frame
+    ctx->pace_k_comfort = 0;
+    if (want < ctx->pace_k)
+        ctx->pace_k = want;                             // lower only here
+    if (ctx->pace_k <= 1 && ctx->pace_period_scale > 1.0)
+        ctx->pace_period_scale = 1.0;                    // restored full rate
+}
+
+// true while the run loop should produce a synthesized frame this slot
+static bool ui_pace_wants_synth(UiContext* ctx) {
+    return ctx->pace_k > 1 && ctx->pace_k_pos % ctx->pace_k != 0;
+}
+
+// composite one dialog-fade frame from the cached base frame
+static void ui_dialog_fade_composite(UiContext* ctx) {
+    int stride = ui_window_stride(ctx->window);
+    // input does not invalidate the base
+    bool stale = !ctx->dlg_base_valid ||
+                 ctx->dlg_base_w != ctx->win_w || ctx->dlg_base_h != ctx->win_h ||
+                 ctx->dlg_base_stride != stride ||
+                 ctx->dlg_base_geom != ctx->geom_gen ||
+                 ctx->dlg_base_hash != ctx->last_descr_hash;
+    if (ctx->dlg_base == NULL || stale) {               // (re)build the cache
+        // the cache must be laid out with the window's own pitch
+        if (ctx->dlg_base == NULL || ctx->dlg_base_w != ctx->win_w ||
+            ctx->dlg_base_h != ctx->win_h || ctx->dlg_base_stride != stride) {
+            free(ctx->dlg_base);
+            ctx->dlg_base = (uint32_t*)malloc((size_t)stride *
+                                              (size_t)ctx->win_h * 4);
+        }
+        if (ctx->dlg_base) {                            // render the base off-screen
+            uint32_t* live = ctx->pixels;
+            ctx->pixels = ctx->dlg_base;                // bind the painter to the cache
+            ui_render_base_frame(ctx, stride);          // paint with the cache's pitch
+            ctx->pixels = live;                         // rebind to the live buffer
+            ctx->dlg_base_w = ctx->win_w;
+            ctx->dlg_base_h = ctx->win_h;
+            ctx->dlg_base_stride = stride;
+            ctx->dlg_base_hash = ctx->last_descr_hash;
+            ctx->dlg_base_geom = ctx->geom_gen;
+            ctx->dlg_base_valid = true;
+        }
+    }
+    if (!ctx->dlg_base) {                               // allocation failed: honest path
+        ui_render_frame(ctx);
+        return;
+    }
+    for (int y = 0; y < ctx->win_h; y++) {              // restore the base rows
+        memcpy(ctx->pixels + (size_t)y * (size_t)stride,
+               ctx->dlg_base + (size_t)y * (size_t)stride,
+               (size_t)ctx->win_w * 4);
+    }
+    // the copy spans the whole window by necessity, not by oversight
+    ui_metrics_blit_pixels((long)ctx->win_w * ctx->win_h);  // pixels copied
+    ui_metrics_render_begin();                              // composite stopwatch
+    ui_painter_init_stride(ctx->pixels, ctx->win_w, ctx->win_h, stride);
+    ui_render_dialog(ctx);                                  // dim + panel at the current phase
+    ui_metrics_render_end();
+}
 
 // rebuilds the widget tree from the last descriptor and paints it
 void rebuild_and_draw(UiContext* ctx) {
     if (!ctx->window) {                                           // window is gone: nothing to draw into
         ctx->redraw_needed = false;
         ctx->full_repaint  = false;
+        ctx->overlay_damage_count = 0;                            // nothing to fold into anymore
         return;
     }
+    ui_metrics_begin_frame();                                           // frame stopwatch
+    ui_metrics_frame_anchor(ctx->pace_work_t0);                       // gap since wait exit
+    ctx->pace_work_t0 = 0.0;                                   // consumed, never reused
 
     // decide whether we can reuse the tree from the previous frame
     bool can_reuse = false;
@@ -91,6 +285,8 @@ void rebuild_and_draw(UiContext* ctx) {
     ctx->root->y = (float)(content_t + pad);
     ctx->root->w = (float)(ctx->win_w - pad * 2);
     ctx->root->h = (float)(ctx->win_h - content_t - pad * 2);
+
+    ui_scroll_publish_slot(ctx);                             // exact position for this slot
     if (ctx->geometry_dirty) {                                    // skip when nothing moved
         ui_layout(ctx);                                           // compute widget geometry
         ctx->geometry_dirty = false;
@@ -98,7 +294,18 @@ void rebuild_and_draw(UiContext* ctx) {
 
     // snapshot the freshly laid-out tree, diff against the previous frame to compute damage
     ui_snapshot_capture(ctx, ctx->root);
+#ifdef APEXUI_ENABLE_METRICS
+    for (int i = 0; i < ctx->snap_cur.count; i++) {                  // blit invariant
+        WidgetSnapshot* e = &ctx->snap_cur.entries[i];
+        ui_metrics_check_rect(e->id, e->x, e->y, e->w, e->h);
+    }
+#endif
     ui_damage_begin(ctx);
+
+    // the diff always runs: it records every change, including the motion blits it found
+    ui_damage_diff(ctx);
+    bool blitted = ui_scroll_blit_pass(ctx, can_reuse);
+    ctx->caret_blinked = false;                          // spent or carried by the hash
 
     // the modal dialog is painted on top of everything
     bool dlg_animating =
@@ -107,13 +314,18 @@ void rebuild_and_draw(UiContext* ctx) {
          (!ctx->dialog.closing && ctx->dialog.anim_t < 1.0));
 
     if (ctx->full_repaint || dlg_animating) {
+        ui_damage_begin(ctx);                            // reset both lists
         ui_damage_add(ctx, 0, 0, ctx->win_w, ctx->win_h);
         ctx->full_repaint = false;
-    } else {
-        ui_damage_diff(ctx);
-        if (ctx->custom_chrome)
-            ui_damage_add(ctx, 0, 0, ctx->win_w, UI_TITLEBAR_H);
     }
+
+    // overlays that appeared, moved or vanished since the last paint fold their old and new footprints
+    for (int i = 0; i < ctx->overlay_damage_count; i++) {
+        DamageRect* r = &ctx->overlay_damage[i];
+        ui_damage_add(ctx, r->x, r->y, r->w, r->h);
+    }
+    ctx->overlay_damage_count = 0;
+
     ui_damage_finalize(ctx);
 
     if (ctx->damage_count > 0) {
@@ -121,7 +333,40 @@ void rebuild_and_draw(UiContext* ctx) {
         for (int i = 0; i < ctx->damage_count; i++)
             total += (long)ctx->damage[i].w * (long)ctx->damage[i].h;
 
-        ui_render_frame_damage(ctx, ctx->damage, ctx->damage_count);
+        if (dlg_animating) {
+            // the fade composites the cached base frame
+            ui_dialog_fade_composite(ctx);
+        } else {
+            // pure translations copied before the damage render
+            for (int i = 0; i < ctx->motion_blit_count; i++) {
+                ui_blit_widget_move(ctx, &ctx->motion_blits[i].old_r,
+                                    &ctx->motion_blits[i].new_r,
+                                    ctx->motion_blits[i].id);
+            }
+            ui_render_frame_damage(ctx, ctx->damage, ctx->damage_count);
+            if (blitted) {
+                // every pixel in the blitted viewports moved
+                for (int i = 0; i < ctx->blit_present_count; i++) {
+                    DamageRect* r = &ctx->blit_present[i];
+                    ui_damage_add(ctx, r->x, r->y, r->w, r->h);
+                }
+                total = 0;                                // recount with the viewports
+                for (int i = 0; i < ctx->damage_count; i++)
+                    total += (long)ctx->damage[i].w * (long)ctx->damage[i].h;
+            }
+            if (ctx->motion_blit_count > 0) {
+                // the moved rects are already correct pixels: present them too
+                for (int i = 0; i < ctx->motion_blit_count; i++) {
+                    DamageRect* r = &ctx->motion_blits[i].new_r;
+                    ui_damage_add(ctx, r->x, r->y, r->w, r->h);
+                }
+                total = 0;                                // recount with the copies
+                for (int i = 0; i < ctx->damage_count; i++)
+                    total += (long)ctx->damage[i].w * (long)ctx->damage[i].h;
+            }
+        }
+        ui_metrics_damage(ctx->damage_count, total);                    // damage bookkeeping
+
         if (ctx->dialog.active || total * 2 >= area) {
             // a modal dialog dims the whole window and paints on top of everything
             ui_window_present(ctx->window);                       // whole-window blit
@@ -131,9 +376,14 @@ void rebuild_and_draw(UiContext* ctx) {
                                     ctx->damage_count);
         }
     }
+    ctx->motion_blit_count = 0;                       // consumed by this paint
     if (ctx->window) ui_window_sync_ack(ctx->window);             // ack the pending resize
     ui_damage_swap(ctx);
+    ui_scroll_quantize_publish(ctx);                                // remember the paint
+    ctx->appearance_dirty = false;                  // this real paint consumed it
     ctx->redraw_needed = false;                                   // repaint satisfied
+    ui_metrics_frame_class(0);                                           // a real frame
+    ui_metrics_end_frame();                                              // frame stopwatch
 
     // state gc is only needed when the tree was actually rebuilt
     if (!can_reuse) {
@@ -168,8 +418,13 @@ void redraw_only(UiContext* ctx) {
     if (!ctx->window) {                                           // window is gone: nothing to blit
         ctx->redraw_needed = false;
         ctx->full_repaint  = false;
+        ctx->overlay_damage_count = 0;                            // nothing to fold into anymore
         return;
     }
+    ui_metrics_begin_frame();                                           // frame stopwatch
+    ui_metrics_frame_anchor(ctx->pace_work_t0);                        // gap since wait exit
+    ctx->pace_work_t0 = 0.0;                                   // consumed, never reused
+    ctx->overlay_damage_count = 0;                                // full repaint covers them all
 
     int top       = ctx->custom_chrome ? UI_TITLEBAR_H : 0;       // titlebar reserved at the top
     int mb_h      = ui_menubar_height(ctx);                       // menu bar reserved below it
@@ -185,6 +440,7 @@ void redraw_only(UiContext* ctx) {
     ctx->root->w = (float)(ctx->win_w - pad * 2);
     ctx->root->h = (float)(ctx->win_h - content_t - pad * 2);
 
+    ui_scroll_publish_slot(ctx);                                      // slot-time position
     if (ctx->geometry_dirty) {                                    // skip when nothing moved
         ui_layout(ctx);                                           // recompute geometry
         ctx->geometry_dirty = false;
@@ -192,8 +448,13 @@ void redraw_only(UiContext* ctx) {
     ui_render_frame(ctx);                                         // redraw into the pixel buffer
     ui_window_present(ctx->window);                               // blit to the screen
     if (ctx->window) ui_window_sync_ack(ctx->window);             // ack the pending resize
+    ui_scroll_quantize_publish(ctx);                                // remember the paint
+    ctx->caret_blinked = false;                        // this real paint spent it too
+    ctx->appearance_dirty = false;                  // this real paint consumed it
     ctx->redraw_needed = false;                                   // repaint satisfied
     ctx->full_repaint  = false;                                   // full repaint satisfied
+    ui_metrics_frame_class(0);                                           // a real frame
+    ui_metrics_end_frame();                                              // frame stopwatch
 }
 
 // host window paint hook: refreshes buffers and repaints the existing tree
@@ -215,14 +476,16 @@ void ui_window_paint_cb(void* user, int w, int h) {
 bool apex_ui_pump(UiContext* ctx) {
     if (!ctx->window) return false;                               // no window: nothing to pump
 
-    // advance animated state first, before any early return
-    static double s_last_tick = 0.0;                              // previous wall-clock reading
-    double now = apex_ui_now_seconds();
+    // advance animated state first, before any early return; the monotonic
+    // clock feeds dt so ntp adjustments cannot warp the animation
+    static double s_last_tick = 0.0;                              // previous monotonic reading
+    double now = apex_ui_monotonic_seconds();
     double dt = now - s_last_tick;
     s_last_tick = now;
     if (dt < 0.0) dt = 0.0;                                       // clock went backwards
     if (dt > 0.25) dt = 0.25;                                     // clamp after a long pause
     ui_tick(ctx, dt);
+    ctx->pace_work_t0 = 0.0;                        // no wait has exited yet this pump
 
     UiWinEvent we;
     while (ui_window_poll(ctx->window, &we)) {                    // drain pending events
@@ -233,24 +496,53 @@ bool apex_ui_pump(UiContext* ctx) {
     if (ctx->queue.count > 0) return true;                        // events already queued
     if (!ui_window_is_open(ctx->window)) return false;            // window closed
 
-    int timeout;
-    if (ctx->redraw_needed)        timeout = 8;                   // ~120 fps: repaint pending
-    else if (ui_animating(ctx))    timeout = 8;                   // ~120 fps: scroll or notif ease
-    else if (ctx->focused_id)      timeout = 62;                  // ~16 hz: only caret blink
-    else if (ctx->dialog.active)   timeout = 62;                  // dialog animation / blink
-    else if (ctx->notif_count > 0) timeout = 62;                  // idle notifications: poll close btn
-    else                           timeout = 1000;                // fully idle
-    if (ui_window_wait(ctx->window, timeout)) {                   // block briefly for input
-        while (ui_window_poll(ctx->window, &we)) {                // drain newly arrived events
-            handle_win_event(ctx, &we);
-            if (we.kind == UW_EV_CLOSE) break;
+    // production pulled by the display clock while an animation runs
+    bool pacing = ui_animating_main(ctx);
+    if (pacing) {
+        ui_pace_refresh(ctx);                               // rate + phase, re-queried
+        double deadline = ui_pace_next_deadline(ctx);   // slot time minus costs
+        for (;;) {
+            if (!ui_window_wait_until(ctx->window, deadline))
+                break;                                  // slot reached: render its frame
+            // input woke the wait before the deadline
+            bool drained = false;
+            while (ui_window_poll(ctx->window, &we)) {            // drain newly arrived events
+                handle_win_event(ctx, &we);
+                drained = true;
+                if (we.kind == UW_EV_CLOSE) break;                // stop on close
+            }
+            if (!drained || ctx->quit_requested) break;  // spurious wake or close: render now
+            // the response still rides this slot boundary
+        }
+        // the wait is over and the slot's production window opens here
+        ctx->pace_work_t0 = apex_ui_monotonic_seconds();
+        // the error is measured against the deadline, not the slot
+        double error = ctx->pace_work_t0 - deadline;
+        ui_metrics_slot(error);                                 // slot bookkeeping
+        ui_pace_cadence(ctx, error);                          // cadence bookkeeping
+        ctx->pace_k_pos++;                            // one slot consumed
+    } else {
+        ctx->pace_k_pos = 0;                            // streak ended
+        // idle ladder: the pacing clock is disarmed, so waits stay long
+        int timeout;
+        if (ctx->redraw_needed)        timeout = 8;                // repaint pending
+        else if (ctx->focused_id)      timeout = 62;               // ~16 hz: caret blink
+        else if (ctx->dialog.active)   timeout = 62;               // dialog blink
+        else if (ui_tooltip_timer_pending(ctx)) timeout = 62;      // tooltip timer
+        else if (ctx->notif_count > 0) timeout = 62;               // poll popup close btn
+        else                           timeout = 1000;             // fully idle
+        if (ui_window_wait(ctx->window, timeout)) {               // block briefly for input
+            while (ui_window_poll(ctx->window, &we)) {            // drain newly arrived events
+                handle_win_event(ctx, &we);
+                if (we.kind == UW_EV_CLOSE) break;
+            }
         }
     }
 
     // deliver a single ev_resize after the user has stopped dragging
     #define RESIZE_DEBOUNCE_SEC 0.08
     if (ctx->pending_resize &&
-        apex_ui_now_seconds() - ctx->pending_resize_at > RESIZE_DEBOUNCE_SEC) {
+        apex_ui_monotonic_seconds() - ctx->pending_resize_at > RESIZE_DEBOUNCE_SEC) {
         UiEvent ev; memset(&ev, 0, sizeof(ev));
         ev.kind      = EV_RESIZE;
         ev.num_value = (double)ctx->pending_resize_w;
@@ -360,7 +652,13 @@ Value apex_ui_impl_next_event(UiContext* ctx, int argc, Value* argv) {
             ui_event_push(ctx, &ev);
             break;
         }
-        if (ctx->redraw_needed) rebuild_and_draw(ctx);            // repaint if requested
+        if (ctx->redraw_needed) {
+            // an idle slot whose only animation is scroll takes the synthesis path
+            int synth = 0;
+            if (ctx->queue.count == 0 && ui_pace_wants_synth(ctx))
+                synth = ui_scroll_synth_frame(ctx);
+            if (synth == 0) rebuild_and_draw(ctx);     // repaint if requested
+        }
         apex_ui_pump(ctx);                                                // drain native events
         if (ctx->queue.count > 0) break;                          // event arrived
         if (++safety > 5000) break;                               // give up after too many empty spins
@@ -388,6 +686,7 @@ void ui_run_loop(UiContext* ctx, apex_ui_run_fn fn, void* user) {
         apex_ui_pump(ctx);                                    // block, drain native events
 
         bool rebuilt = false;                         // did any callback return a tree?
+        bool had_events = ctx->queue.count > 0;       // input arrived this slot
 
         while (ctx->queue.count > 0) {                // process the whole batch
             UiEvent ev = ctx->queue.events[0];        // peek front
@@ -398,8 +697,7 @@ void ui_run_loop(UiContext* ctx, apex_ui_run_fn fn, void* user) {
             Value ev_tbl = ui_event_to_table(ctx, &ev);  // convert to value table
             free(ev.str_value);                       // release the event's owned string
 
-            // the callback owns the returned tree table (or none); the event
-            // table stays owned by this loop and is released right after
+            // the callback owns the returned tree table (or none)
             Value result = (Value)fn(user, (apex_ui_value)ev_tbl);
             uival_value_decref(ev_tbl);                     // release our local reference
 
@@ -419,9 +717,9 @@ void ui_run_loop(UiContext* ctx, apex_ui_run_fn fn, void* user) {
 
         if (ctx->quit_requested) break;               // bail before any render pass
 
-        if (rebuilt || ctx->redraw_needed) {          // one rebuild per batch
+        if (rebuilt || ctx->redraw_needed) {          // one paint per batch
             // during a resize burst, an rbd that is not backed by a queue event
-            bool recently_resized = (apex_ui_now_seconds() - ctx->last_resize_at) < 0.050;
+            bool recently_resized = (apex_ui_monotonic_seconds() - ctx->last_resize_at) < 0.050;
             bool skip = (!rebuilt &&
                          recently_resized &&
                          ctx->last_rbd_w == ctx->win_w &&
@@ -429,7 +727,13 @@ void ui_run_loop(UiContext* ctx, apex_ui_run_fn fn, void* user) {
             if (!skip) {
                 ctx->last_rbd_w = ctx->win_w;
                 ctx->last_rbd_h = ctx->win_h;
-                rebuild_and_draw(ctx);
+                // a slot with no input and no rebuild whose only animation
+                // is scroll takes the synthesis path
+                int synth = 0;
+                if (!rebuilt && !had_events && ui_pace_wants_synth(ctx))
+                    synth = ui_scroll_synth_frame(ctx);
+                if (synth == 0)
+                    rebuild_and_draw(ctx);              // the real pipeline
             }
         }
     }
@@ -439,6 +743,9 @@ void ui_run_loop(UiContext* ctx, apex_ui_run_fn fn, void* user) {
 Value apex_ui_impl_shutdown(UiContext* ctx, int argc, Value* argv) {
     (void)argc; (void)argv;                                       // no arguments
     if (ctx->context_menu.active) ui_context_menu_close(ctx);     // drop any open menu first
+    free(ctx->dlg_base);                                          // release the fade base cache
+    ctx->dlg_base = NULL;
+    ctx->dlg_base_valid = false;
     if (ctx->window) {                                            // tear down the window if present
         ui_window_destroy(ctx->window);                           // releases the framebuffer too
         ctx->window = NULL;                                       // drop the handle
@@ -459,6 +766,8 @@ Value apex_ui_impl_set_title(UiContext* ctx, int argc, Value* argv) {
         ui_window_set_title(ctx->window, s);
         strncpy(ctx->title, s, sizeof(ctx->title) - 1);           // mirror for the custom titlebar
         ctx->title[sizeof(ctx->title) - 1] = 0;
+        if (ctx->custom_chrome)                                   // titlebar text and menubar room change
+            ui_overlay_damage_add(ctx, 0, 0, ctx->win_w, UI_TITLEBAR_H);
         ctx->redraw_needed = true;                                // schedule a repaint
     }
     return MAKE_NONE();

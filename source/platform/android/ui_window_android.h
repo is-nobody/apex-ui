@@ -87,6 +87,16 @@ struct UiWindow {
     uint32_t* pixels;          // logical cpu framebuffer
     char*     clipboard_text;  // owned copy of the string we last set
     int       clipboard_len;   // length of that copy
+
+    // persistent physical-resolution mirror plus the reused conversion row
+    uint32_t* mirror;          // physical pixels in surface byte order
+    int       mirror_w, mirror_h;  // geometry the mirror was built at
+    uint32_t* row_tmp;        // one converted logical row, reused per present
+    int       row_tmp_cap;    // logical width the row buffer covers
+
+    // recent present completion times, monotonic seconds
+    double    present_t[8];
+    int       present_n;
 };
 
 // internal backend messages queued by the ui-thread lifecycle callbacks

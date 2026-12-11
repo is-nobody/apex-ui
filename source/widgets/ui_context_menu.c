@@ -26,6 +26,46 @@ static void cm_panel_rect(UiContext* ctx, UiContextMenu* cm,
     *out_x = x; *out_y = y; *out_w = w; *out_h = h;
 }
 
+// grows a rect to also cover the submenu anchored to item idx, recursing down the open chain
+static void cm_union_submenu(UiContext* ctx, UiMenuPath* path, int depth,
+                              UiMenuItem* items, int count,
+                              int px, int py, int pw, int* x0, int* y0, int* x1, int* y1) {
+    int idx = (depth < path->len) ? path->idx[depth] : -1;
+    if (depth >= 8 || idx < 0 || idx >= count || !items[idx].submenu) return;
+
+    int sx, sy, sw;
+    int sh = menu_measure_submenu(ctx, items, idx, px, py, pw, &sx, &sy, &sw);
+    if (sx < *x0) *x0 = sx;                                // fold the submenu rect in
+    if (sy < *y0) *y0 = sy;
+    if (sx + sw > *x1) *x1 = sx + sw;
+    if (sy + sh > *y1) *y1 = sy + sh;
+
+    cm_union_submenu(ctx, path, depth + 1, items[idx].submenu, items[idx].submenu_count,
+                     sx, sy, sw, x0, y0, x1, y1);
+}
+
+// rect covered by the open context menu and its submenu chain; false when closed
+bool ui_context_menu_rect(UiContext* ctx, int* out_x, int* out_y, int* out_w, int* out_h) {
+    UiContextMenu* cm = &ctx->context_menu;
+    if (!cm->active) return false;                        // nothing on screen
+
+    int px, py, pw, ph;
+    cm_panel_rect(ctx, cm, &px, &py, &pw, &ph);
+    int x0 = px, y0 = py, x1 = px + pw, y1 = py + ph;     // panel footprint
+    cm_union_submenu(ctx, &cm->path, 0, cm->items, cm->item_count,
+                     px, py, pw, &x0, &y0, &x1, &y1);      // plus open submenus
+
+    *out_x = x0; *out_y = y0; *out_w = x1 - x0; *out_h = y1 - y0;
+    return true;
+}
+
+// damages the whole open context menu footprint: the panel plus submenu chain
+static void cm_overlay(UiContext* ctx) {
+    int x, y, w, h;
+    if (ui_context_menu_rect(ctx, &x, &y, &w, &h))
+        ui_overlay_damage_add(ctx, x, y, w, h);
+}
+
 // opens a context menu from a descriptor at (px, py)
 void ui_context_menu_set(UiContext* ctx, Value items_descr, int px, int py) {
     ui_context_menu_close(ctx);                              // drop any existing menu
@@ -60,20 +100,21 @@ void ui_context_menu_set(UiContext* ctx, Value items_descr, int px, int py) {
     cm->hover_idx  = -1;
     menu_path_reset(&cm->path, 0);
     cm->anim_t     = 0.0;
-    cm->open_started_at = apex_ui_now_seconds();
+    cm->open_started_at = apex_ui_monotonic_seconds();
 
-    ctx->tooltip_shown_id = 0;                              // menus sit above tooltips
+    if (ctx->tooltip_shown_id) ui_tooltip_hide(ctx);        // menus sit above tooltips
 
     if (ui_menubar_has_open(ctx)) ui_menubar_handle_escape(ctx);  // exclusive with menubar
 
     ctx->redraw_needed = true;
-    ctx->full_repaint  = true;
+    cm_overlay(ctx);                                        // panel + submenus repaint
 }
 
 // closes any open context menu
 void ui_context_menu_close(UiContext* ctx) {
     UiContextMenu* cm = &ctx->context_menu;
     if (!cm->active) return;
+    cm_overlay(ctx);                                        // damage before items go away
     menu_items_free(cm->items, cm->item_count);
     cm->items = NULL;
     cm->item_count = 0;
@@ -82,7 +123,6 @@ void ui_context_menu_close(UiContext* ctx) {
     cm->hover_idx = -1;
     menu_path_reset(&cm->path, 0);
     ctx->redraw_needed = true;
-    ctx->full_repaint  = true;
 }
 
 // releases every allocation and zeroes the menu (shutdown path)
@@ -143,7 +183,7 @@ void ui_context_menu_handle_mousemove(UiContext* ctx, int x, int y) {
     }
     if (changed) {
         ctx->redraw_needed = true;
-        ctx->full_repaint  = true;
+        cm_overlay(ctx);                                    // hover or submenu changed
     }
 }
 
@@ -170,7 +210,7 @@ bool ui_context_menu_handle_mousedown(UiContext* ctx, int x, int y) {
             }
         }
         ctx->redraw_needed = true;
-        ctx->full_repaint  = true;
+        cm_overlay(ctx);                                    // selection or submenu changed
         return true;
     }
 
@@ -181,7 +221,7 @@ bool ui_context_menu_handle_mousedown(UiContext* ctx, int x, int y) {
     if (r >= 0) {
         if (r == 1) ui_context_menu_close(ctx);
         ctx->redraw_needed = true;
-        ctx->full_repaint  = true;
+        cm_overlay(ctx);                                    // submenu opened or closed
         return true;
     }
 

@@ -173,6 +173,23 @@ bool ui_menubar_has_open(UiContext* ctx) {
     return ctx->menubar && ctx->menubar->open_menu >= 0;
 }
 
+// rect of the top-bar label for index i, or the "..." chip when i < 0
+bool ui_menubar_item_rect(UiContext* ctx, int i,
+                          int* out_x, int* out_y, int* out_w, int* out_h) {
+    UiMenuBar* mb = ctx->menubar;
+    if (!mb) return false;                               // no bar installed
+    if (i == MENU_OVERFLOW) {                            // the overflow chip
+        if (!mb->overflow_visible) return false;
+        *out_x = mb->mx + mb->overflow_x; *out_y = 0;
+        *out_w = mb->overflow_w;          *out_h = UI_TITLEBAR_H;
+        return true;
+    }
+    if (i < 0 || i >= mb->first_visible) return false;   // collapsed behind the chip
+    *out_x = mb->mx + mb->menu_x[i]; *out_y = 0;
+    *out_w = mb->menu_w[i];          *out_h = UI_TITLEBAR_H;
+    return true;
+}
+
 // resolve the per-top x offsets, widths, and overflow state
 static void layout_menubar(UiContext* ctx, UiMenuBar* mb) {
     int start_x = UI_MENU_BAR_PAD;                              // lead-in from the window edge
@@ -386,6 +403,16 @@ void ui_menubar_render(UiContext* ctx) {
                                 dx, dy, dw, ctx->input.x, ctx->input.y);
 }
 
+// damages the rects of the top-bar labels whose highlight moved
+static void mb_hover_overlay(UiContext* ctx, int old_hover, int new_hover) {
+    int x, y, w, h;
+    if (old_hover != MENU_NONE && ui_menubar_item_rect(ctx, old_hover, &x, &y, &w, &h))
+        ui_overlay_damage_add(ctx, x, y, w, h);          // highlight left the old label
+    if (new_hover != MENU_NONE && new_hover != old_hover &&
+        ui_menubar_item_rect(ctx, new_hover, &x, &y, &w, &h))
+        ui_overlay_damage_add(ctx, x, y, w, h);          // highlight entered the new label
+}
+
 // handle a pointer move; returns true when the bar or an open dropdown absorbed it
 bool ui_menubar_handle_mousemove(UiContext* ctx, int x, int y) {
     UiMenuBar* mb = ctx->menubar;
@@ -444,7 +471,10 @@ bool ui_menubar_handle_mousemove(UiContext* ctx, int x, int y) {
     }
     if (changed) {
         ctx->redraw_needed = true;
-        ctx->full_repaint  = true;                              // dropdowns overlap the tree
+        if (mb->open_menu != MENU_NONE || old_open != MENU_NONE)
+            ctx->full_repaint = true;                      // dropdown involved: whole window
+        else
+            mb_hover_overlay(ctx, old_hover, mb->hover_menu);  // label highlight moved
     }
 
     // absorb the hover when the pointer is over the bar's content
@@ -472,7 +502,7 @@ bool ui_menubar_handle_mousedown(UiContext* ctx, int x, int y) {
             mb->open_menu = (mb->open_menu == h) ? MENU_NONE : h;
             menu_path_reset(&mb->path, 0);
             ctx->redraw_needed = true;
-            ctx->full_repaint  = true;
+            ctx->full_repaint  = true;                      // dropdown opened or closed
             return true;
         }
         return false;                                           // click on the bar, not a label
@@ -556,6 +586,6 @@ bool ui_menubar_handle_escape(UiContext* ctx) {
     mb->open_menu = -1;
     menu_path_reset(&mb->path, 0);
     ctx->redraw_needed = true;
-    ctx->full_repaint  = true;
+    ctx->full_repaint  = true;                      // the dropdown footprint restores
     return true;
 }

@@ -6,10 +6,14 @@
 #ifdef __APPLE__
 
 #include "ui_window_macos.h"
+#include "ui_metrics.h"                       // present stopwatch, no-op in release
+#include "apex_ui_value.h"                    // monotonic clock for the pacing domain
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <ApplicationServices/ApplicationServices.h>
+#include <CoreVideo/CVDisplayLink.h>           // vsync period and phase
+#include <mach/mach_time.h>                     // mach_timebase_info for vsync math
 
 // lookup a class by name
 #define OBJC_CLS(n)  ((id)objc_getClass(n))
@@ -227,7 +231,7 @@ static int alloc_pixels(UiWindow* w, int pw, int ph) {
 
 // release the current pixel buffer
 static void free_pixels(UiWindow* w) {
-    free(w->pixels);                                         // release the pixel buffer
+    free(w->pixels);                                          // release the pixel buffer
     w->pixels = NULL;
 }
 
@@ -301,9 +305,9 @@ UiWindow* ui_window_create(int w, int h, const char* title, bool decorated) {
 void ui_window_destroy(UiWindow* w) {
     if (!w) return;                                          // null guard
 
-    if (w->cg_image) {                                       // drop the cached cgimage
-        CGImageRelease(w->cg_image);
-        w->cg_image = NULL;
+    if (w->cg_space) {                                       // drop the cached colorspace
+        CGColorSpaceRelease(w->cg_space);
+        w->cg_space = NULL;
     }
 
     if (w->ns_window) {
@@ -383,37 +387,96 @@ void ui_window_resize(UiWindow* w, int nw, int nh) {
     if (w->paint_cb) w->paint_cb(w->paint_user, w->w, w->h); // notify the host
 }
 
+// most recent output timestamp the display link thread observed, in mach ticks
+static volatile uint64_t g_last_vsync_mach = 0;
+
+// mach ticks to seconds through the timebase ratio
+static double mach_ticks_to_sec(uint64_t ticks) {
+    static mach_timebase_info_data_t tb;                    // filled once
+    if (tb.denom == 0) mach_timebase_info(&tb);
+    return (double)ticks * (double)tb.numer / (double)tb.denom / 1e9;
+}
+
+// the display link callback: records the target output time, nothing else
+static CVReturn vsync_callback(CVDisplayLinkRef dl, const CVTimeStamp* now,
+                               const CVTimeStamp* out, CVOptionFlags flags,
+                               void* user) {
+    (void)dl; (void)now; (void)flags; (void)user;           // unused
+    g_last_vsync_mach = out->hostTime;                      // output time in mach ticks
+    return kCVReturnSuccess;
+}
+
+// display timing: the nominal refresh period from the display link
+bool ui_window_display_timing(UiWindow* w, double* out_period, double* out_last_vsync) {
+    (void)w;                                                // display, not window, scoped
+    static CVDisplayLinkRef dl = NULL;                      // created on first use
+    static bool tried = false;                              // create only once
+    if (!tried) {
+        tried = true;
+        if (CVDisplayLinkCreateWithActiveCGDisplays(&dl) == kCVReturnSuccess &&
+            dl) {
+            CVDisplayLinkSetOutputCallback(dl, vsync_callback, NULL);
+            CVDisplayLinkStart(dl);                         // clock starts ticking
+        }
+    }
+    if (!dl) {                                              // headless: open loop
+        *out_last_vsync = 0.0;
+        return false;
+    }
+
+    CVTime t = CVDisplayLinkGetNominalOutputVideoRefreshPeriod(dl);
+    if (t.flags & kCVTimeIsIndefinite) {                    // no nominal rate
+        *out_last_vsync = 0.0;
+        return false;
+    }
+    if (t.timeScale <= 0 || t.timeValue <= 0) {              // degenerate answer
+        *out_last_vsync = 0.0;
+        return false;
+    }
+    double period = (double)t.timeValue / (double)t.timeScale;
+    if (period <= 0.005 || period > 0.100) {                // sanity gate
+        *out_last_vsync = 0.0;
+        return false;
+    }
+    *out_period = period;
+    *out_last_vsync = 0.0;                                   // phase unknown until a callback
+    uint64_t v = g_last_vsync_mach;                          // one aligned read
+    if (v != 0) {
+        // re-stamp the sample into the pacing clock's domain
+        uint64_t now_mach = mach_absolute_time();
+        double age = now_mach >= v ? mach_ticks_to_sec(now_mach - v)
+                                   : -mach_ticks_to_sec(v - now_mach);
+        *out_last_vsync = apex_ui_monotonic_seconds() - age;
+    }
+    return true;
+}
+
 // blits only the given rects; we always refresh the whole surface
 void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
     (void)quads; (void)n;                                    // whole-surface refresh
     if (!w || !w->ns_layer || !w->pixels) return;            // nothing to present
+    ui_metrics_present_begin();                                       // present stopwatch
 
-    if (w->cg_image) {                                       // drop the previous frame
-        CGImageRelease(w->cg_image);
-        w->cg_image = NULL;
-    }
+    // coreanimation compares the identity of the contents object
+    if (!w->cg_space) w->cg_space = CGColorSpaceCreateDeviceRGB();
+    if (!w->cg_space) { ui_metrics_present_end(); return; }   // colorspace alloc failed
 
     CGDataProviderRef provider = CGDataProviderCreateWithData(
         NULL, w->pixels, (size_t)w->buf_w * (size_t)w->buf_h * 4, NULL);  // wrap the full buffer
-    if (!provider) return;                                   // provider alloc failed
+    if (!provider) { ui_metrics_present_end(); return; }      // provider alloc failed
 
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();      // device rgb colorspace
-    if (!cs) { CGDataProviderRelease(provider); return; }    // colorspace alloc failed
-
-    // our pixels are aarrggbb stored as bytes b, g, r, a on little-endian
-    // machines. that matches kcgimagealphafirst with kcgbitmapbyteorder32little.
-    // we never pre-multiply, so use the non-premultiplied alpha variant.
+    // our pixels are aarrggbb stored as bytes b, g, r, a on little-endian machines
     CGBitmapInfo info = kCGImageAlphaFirst | kCGBitmapByteOrder32Little;
 
     CGImageRef img = CGImageCreate(
-        w->w, w->h, 8, 32, (size_t)w->buf_w * 4,            // bytes-per-row follows the buffer pitch
-        cs, info, provider, NULL, false, kCGRenderingIntentDefault);
-    CGColorSpaceRelease(cs);                                 // release the colorspace
-    CGDataProviderRelease(provider);                         // release the provider
-    if (!img) return;                                        // image creation failed
+        w->w, w->h, 8, 32, (size_t)w->buf_w * 4,          // bytes-per-row follows the buffer pitch
+        w->cg_space, info, provider, NULL, false, kCGRenderingIntentDefault);
+    CGDataProviderRelease(provider);                     // the image holds its own reference
+    if (!img) { ui_metrics_present_end(); return; }        // image creation failed
 
-    w->cg_image = img;                                       // keep for next release
     MSG_void1(w->ns_layer, OBJC_SEL("setContents:"), (id)img);  // publish to the layer
+    CGImageRelease(img);                                 // layer keeps its own reference
+    ui_metrics_present_end();                                          // present stopwatch
 }
 
 // blits the current framebuffer to the window

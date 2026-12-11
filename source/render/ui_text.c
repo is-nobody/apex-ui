@@ -4,6 +4,7 @@
 // MIT license
 
 #include "ui_text.h"
+#include "ui_metrics.h"                        // glyph counter, compiled away in release
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
@@ -299,6 +300,7 @@ float ui_text_draw(UiFont* f, uint32_t* fb, int fbw, int fbh,
 
         uint16_t gid = ui_font_glyph_index_cached(f, cp);  // map to a glyph (O(1) for BMP after first touch)
         CacheEntry* e = ui_font_glyph_get(f, gid, size_q); // fetch or rasterize the bitmap
+        ui_metrics_glyph();                                         // one glyph blit
         int ew = ui_font_cache_w(e);
         uint16_t* rx0 = ui_font_cache_row_x0(e);
         if (ew > 0 && rx0) {                             // bitmap present

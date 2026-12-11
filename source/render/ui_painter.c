@@ -596,6 +596,7 @@ void ui_painter_clear(uint32_t c) {
             uint32_t* row = g_pixels + (size_t)y * g_stride;
             for (int x = 0; x < g_w; x++) row[x] = c;
         }
+        ui_metrics_fill_pixels((long)g_w * g_h);                     // pixels written
         return;
     }
     uint32_t sa = (c >> 24) & 0xFF;
@@ -605,6 +606,7 @@ void ui_painter_clear(uint32_t c) {
         uint32_t* row = g_pixels + (size_t)y * g_stride;
         fill_row_stream_simd(row, g_w, color);
     }
+    ui_metrics_fill_pixels((long)g_w * g_h);                         // pixels written
 #if defined(UI_HAVE_AVX2) || defined(UI_HAVE_SSE2)
     _mm_sfence();   // one barrier for the whole surface, not one per row
 #endif
@@ -626,6 +628,7 @@ void ui_painter_fill_rect(int x, int y, int w, int h, uint32_t c) {
     if (!sa) return;                                    // fully transparent
 
     int rw = x1 - x0;
+    ui_metrics_fill_pixels((long)rw * (y1 - y0));                  // pixels written
 
     if (sa == 255) {                                    // opaque fast path: row-wise store
         uint32_t color = g_alpha_canvas

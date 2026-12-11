@@ -5,12 +5,15 @@
 
 #ifdef __ANDROID__
 #include "ui_window_android.h"
+#include "ui_metrics.h"                         // present stopwatch, no-op in release
+#include "apex_ui_value.h"                      // monotonic clock for pacing
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/eventfd.h>
 #include <malloc.h>
+#include <dlfcn.h>                              // dlsym for the choreographer symbols
 
 // android 14 tags native heap pointers by default (mte)
 __attribute__((constructor))
@@ -327,6 +330,8 @@ void ui_window_destroy(UiWindow* w) {
     pthread_mutex_unlock(&android_state.lock);
 
     free(w->pixels);
+    free(w->mirror);                                     // release the physical mirror
+    free(w->row_tmp);                                    // release the conversion row
     free(w->clipboard_text);
     if (android_main_window == w) android_main_window = NULL;
     android_ime_destroy();                               // release the hidden EditText
@@ -514,36 +519,206 @@ static void blit_expand_row(uint32_t* dst, int dst_w, const uint32_t* src, int s
     }
 }
 
-// presents the framebuffer. android surfaces must be redrawn in full
+// records one present completion time for the interval estimator
+static void note_present_time(UiWindow* w) {
+    w->present_t[w->present_n % 8] = apex_ui_monotonic_seconds();
+    w->present_n++;
+}
+
+// presents the framebuffer. android surface buffers rotate, so the surface
+// itself cannot carry pixels between frames
 void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
-    (void)quads; (void)n;
     if (!w || !w->surface_ok || !w->pixels || w->w < 1 || w->h < 1) return;
     ANativeWindow* surf = android_state.surface;         // may vanish mid-frame
     if (!surf) return;
+    ui_metrics_present_begin();                                   // present stopwatch
 
-    ANativeWindow_Buffer buf;
-    if (ANativeWindow_lock(surf, &buf, NULL) != 0) return;
-
-    int dst_w = buf.width;
-    int dst_h = buf.height;
-    if (dst_w > 0 && dst_h > 0) {
-        uint32_t* row_tmp = (uint32_t*)malloc((size_t)w->w * 4);  // swapped source row
-        if (row_tmp) {
-            int last_sy = -1;                            // upscaled rows repeat
-            for (int y = 0; y < dst_h; y++) {
-                int sy = (int)(((int64_t)y * w->h) / dst_h);
-                if (sy >= w->h) sy = w->h - 1;
-                if (sy != last_sy) {
-                    blit_swap_row(row_tmp, w->pixels + (size_t)sy * (size_t)w->buf_w, w->w);
-                    last_sy = sy;
-                }
-                uint32_t* dst = (uint32_t*)buf.bits + (size_t)y * (size_t)buf.stride;
-                blit_expand_row(dst, dst_w, row_tmp, w->w);
-            }
-            free(row_tmp);
+    // damage union in logical coordinates; no rects means the whole window
+    int lx0 = 0, ly0 = 0, lx1 = w->w, ly1 = w->h;
+    if (n > 0 && quads) {                                // union of the damage list
+        lx0 = w->w; ly0 = w->h; lx1 = 0; ly1 = 0;
+        for (int i = 0; i < n; i++) {
+            const int* q = quads + i * 4;
+            int ax0 = q[0], ay0 = q[1];
+            int ax1 = q[0] + q[2], ay1 = q[1] + q[3];
+            if (ax0 < lx0) lx0 = ax0;                     // grow toward each rect
+            if (ay0 < ly0) ly0 = ay0;
+            if (ax1 > lx1) lx1 = ax1;
+            if (ay1 > ly1) ly1 = ay1;
         }
     }
+    if (lx0 < 0) lx0 = 0;                                // clamp to the framebuffer
+    if (ly0 < 0) ly0 = 0;
+    if (lx1 > w->w) lx1 = w->w;
+    if (ly1 > w->h) ly1 = w->h;
+    if (lx1 <= lx0 || ly1 <= ly0) {                       // degenerate: nothing to show
+        ui_metrics_present_end();
+        return;
+    }
+
+    // logical band -> physical band on the pinned surface geometry
+    int sw = w->surf_w, sh = w->surf_h;                 // geometry set at surface_ready
+    if (sw < 1 || sh < 1) { sw = w->w; sh = w->h; }     // fallback: logical size
+    ARect bounds;
+    bounds.left   = (int)(((int64_t)lx0 * sw) / w->w);   // floor: first covered pixel
+    bounds.top    = (int)(((int64_t)ly0 * sh) / w->h);
+    bounds.right  = (int)((((int64_t)lx1 * sw) + w->w - 1) / w->w);  // ceil: cover the edge
+    bounds.bottom = (int)((((int64_t)ly1 * sh) + w->h - 1) / w->h);
+
+    ANativeWindow_Buffer buf;
+    if (ANativeWindow_lock(surf, &buf, &bounds) != 0) { // bounded lock
+        ui_metrics_present_end();
+        return;
+    }
+    int dst_w = buf.width, dst_h = buf.height;           // the locked buffer's geometry
+    if (dst_w < 1 || dst_h < 1) {                        // degenerate buffer
+        ANativeWindow_unlockAndPost(surf);
+        ui_metrics_present_end();
+        return;
+    }
+
+    // the mirror is rebuilt whenever the surface geometry moved under us
+    if (!w->mirror || w->mirror_w != dst_w || w->mirror_h != dst_h) {
+        free(w->mirror);
+        w->mirror = (uint32_t*)malloc((size_t)dst_w * (size_t)dst_h * 4);
+        w->mirror_w = dst_w;
+        w->mirror_h = dst_h;
+        bounds.left = 0; bounds.top = 0;                 // whole mirror is new
+        bounds.right = dst_w; bounds.bottom = dst_h;
+    }
+    if (w->row_tmp_cap < w->w || !w->row_tmp) {          // the reused conversion row
+        free(w->row_tmp);
+        w->row_tmp = (uint32_t*)malloc((size_t)w->w * 4);
+        w->row_tmp_cap = w->w;
+    }
+    if (!w->mirror || !w->row_tmp) {                     // oom: skip the frame
+        ANativeWindow_unlockAndPost(surf);
+        ui_metrics_present_end();
+        return;
+    }
+
+    // the accepted bounds are the band to refresh
+    int px0 = bounds.left, py0 = bounds.top;
+    int px1 = bounds.right, py1 = bounds.bottom;
+    if (px0 < 0) px0 = 0;                                // clamp to the surface
+    if (py0 < 0) py0 = 0;
+    if (px1 > dst_w) px1 = dst_w;
+    if (py1 > dst_h) py1 = dst_h;
+    if (px1 <= px0 || py1 <= py0) {                      // degenerate band
+        ANativeWindow_unlockAndPost(surf);
+        ui_metrics_present_end();
+        return;
+    }
+
+    // resample the damaged band into the mirror, reusing the converted row
+    int last_sy = -1;                                    // upscaled rows repeat
+    for (int py = py0; py < py1; py++) {
+        int sy = (int)(((int64_t)py * w->h) / dst_h);
+        if (sy >= w->h) sy = w->h - 1;
+        if (sy != last_sy) {
+            blit_swap_row(w->row_tmp, w->pixels + (size_t)sy * (size_t)w->buf_w, w->w);
+            last_sy = sy;
+        }
+        blit_expand_row(w->mirror + (size_t)py * (size_t)dst_w, dst_w, w->row_tmp, w->w);
+    }
+
+    // copy the band into the locked buffer
+    for (int py = py0; py < py1; py++) {
+        uint32_t* dst = (uint32_t*)buf.bits + (size_t)py * (size_t)buf.stride + px0;
+        uint32_t* src = w->mirror + (size_t)py * (size_t)dst_w + px0;
+        memcpy(dst, src, (size_t)(px1 - px0) * 4);
+    }
+    ui_metrics_blit_pixels((long)(px1 - px0) * (long)(py1 - py0));           // band copy
+
     ANativeWindow_unlockAndPost(surf);
+    note_present_time(w);                                     // rate estimation sample
+    ui_metrics_present_end();                                     // present stopwatch
+}
+
+// opaque choreographer handle; the platform type is resolved through dlsym
+struct AChoreographer;
+
+// most recent vsync target the choreographer reported, monotonic nanoseconds
+static volatile int64_t g_vsync_ns = 0;
+
+// most recent refresh period the platform reported, in nanoseconds
+static volatile int64_t g_rate_ns = 0;
+
+// the choreographer's frame callback
+static void choreo_frame_cb(int64_t frame_ns, void* user) {
+    (void)user;                                          // unused
+    g_vsync_ns = frame_ns;                               // monotonic-base nanoseconds
+}
+
+// the platform's refresh-rate callback: live hz changes land here
+static void choreo_rate_cb(int64_t period_ns, void* user) {
+    (void)user;                                          // unused
+    g_rate_ns = period_ns;                               // period in nanoseconds
+}
+
+// display timing: the choreographer supplies vsync timestamps for phase
+bool ui_window_display_timing(UiWindow* w, double* out_period, double* out_last_vsync) {
+    if (!w) return false;                                // need the present ring
+    *out_period    = 0.0;                                // pessimistic until answered
+    *out_last_vsync = 0.0;
+
+    static struct AChoreographer* (*get_instance)(void);
+    static void (*post_frame64)(struct AChoreographer*, void (*)(int64_t, void*), void*);
+    static void (*register_rate)(struct AChoreographer*, void (*)(int64_t, void*), void*);
+    static bool rate_registered = false;                // registered once, stays live
+    static bool tried = false;                           // resolve once
+    if (!tried) {
+        tried = true;
+        get_instance  = (struct AChoreographer* (*)(void))
+                        dlsym(RTLD_DEFAULT, "AChoreographer_getInstance");
+        post_frame64  = (void (*)(struct AChoreographer*, void (*)(int64_t, void*), void*))
+                        dlsym(RTLD_DEFAULT, "AChoreographer_postFrameCallback64");
+        register_rate = (void (*)(struct AChoreographer*, void (*)(int64_t, void*), void*))
+                        dlsym(RTLD_DEFAULT, "AChoreographer_registerRefreshRateCallback");
+    }
+    if (get_instance) {
+        struct AChoreographer* c = get_instance();      // this thread's choreographer
+        if (c) {
+            if (post_frame64)
+                post_frame64(c, choreo_frame_cb, NULL);  // one-shot, armed per query
+            if (register_rate && !rate_registered) {     // persistent, live updates
+                register_rate(c, choreo_rate_cb, NULL);
+                rate_registered = true;
+            }
+        }
+    }
+
+    int64_t v = g_vsync_ns;                              // one aligned read
+    if (v > 0) *out_last_vsync = (double)v / 1e9;        // monotonic nanoseconds
+
+    int64_t r = g_rate_ns;                                // platform-reported period
+    if (r > 0) {
+        double period = (double)r / 1e9;
+        if (period > 0.005 && period < 0.100) {          // sanity gate
+            *out_period = period;
+            return true;                                 // the display answered
+        }
+    }
+
+    // fallback: intervals between recent successful presents
+    if (w->present_n < 5) return false;                  // not enough samples yet
+    double t[4];
+    for (int i = 0; i < 4; i++)
+        t[i] = w->present_t[(w->present_n - 1 - i) % 8];
+    double d[3];
+    for (int i = 0; i < 3; i++) d[i] = t[i] - t[i + 1];
+    double lo = d[0], hi = d[0];
+    for (int i = 1; i < 3; i++) {
+        if (d[i] < lo) lo = d[i];
+        if (d[i] > hi) hi = d[i];
+    }
+    if (lo <= 0.0 || hi / lo > 1.03) return false;       // intervals disagree
+    double period = (d[0] + d[1] + d[2]) / 3.0;
+    if (period > 0.005 && period < 0.100) {
+        *out_period = period;
+        return true;
+    }
+    return false;
 }
 
 // flips the desired immersive state and pokes the ui thread to apply it

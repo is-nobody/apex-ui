@@ -85,6 +85,10 @@ void tree_build_nodes(UiContext* ctx, Widget* w, Table* arr);
 // draws the wk_tree widget into its own rectangle
 void tree_render(UiContext* ctx, Widget* w, int x, int y, int ww, int hh);
 
+// refreshes the hovered tree row after content scrolled under a stationary cursor
+bool tree_hover_after_scroll(UiContext* ctx, Widget* w, int px, int py,
+                             int* out_old, int* out_new);
+
 // emits the click, right-click or change event for a press on a wk_tree
 void tree_handle_press(UiContext* ctx, Widget* w, int button);
 

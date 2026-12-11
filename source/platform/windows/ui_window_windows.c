@@ -6,6 +6,8 @@
 #ifdef _WIN32
 
 #include "ui_window_windows.h"
+#include "ui_metrics.h"                       // present stopwatch, no-op in release
+#include <dwmapi.h>                           // DWM_TIMING_INFO for display timing
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -87,6 +89,36 @@ void enable_round_corners(HWND hwnd) {
     Fn fn; memcpy(&fn, &raw, sizeof(fn));
     DWORD pref = 2;                                      // DWMWCP_ROUND
     fn(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &pref, sizeof(pref));
+}
+
+// display timing: dwm's composition rate plus the qpc timestamp of the last vblank
+bool ui_window_display_timing(UiWindow* w, double* out_period, double* out_last_vsync) {
+    *out_last_vsync = 0.0;                                // phase unknown until dwm answers
+    HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+    if (!dwm) return false;                               // no dwm: open loop
+    FARPROC raw = GetProcAddress(dwm, "DwmGetCompositionTimingInfo");
+    if (!raw) return false;                               // old dwm: open loop
+    typedef HRESULT (WINAPI *Fn)(HWND, DWM_TIMING_INFO*);
+    Fn fn; memcpy(&fn, &raw, sizeof(fn));
+
+    LARGE_INTEGER freq;                                  // qpc ticks per second
+    if (!QueryPerformanceFrequency(&freq) || freq.QuadPart <= 0) return false;
+
+    DWM_TIMING_INFO ti;                                  // dwm's composition clock
+    memset(&ti, 0, sizeof(ti));
+    ti.cbSize = sizeof(ti);
+    if (FAILED(fn(w->hwnd, &ti))) return false;           // composition disabled
+
+    // the refresh period arrives as a qpc ratio: seconds = ratio / qpc rate
+    double pn = (double)ti.qpcRefreshPeriod.uiNumerator;
+    double pd = (double)ti.qpcRefreshPeriod.uiDenominator;
+    if (pn <= 0.0 || pd <= 0.0) return false;             // dwm not reporting a rate
+    double period = (pn / pd) / (double)freq.QuadPart;
+    if (period <= 0.005 || period > 0.100) return false;  // sanity gate on the answer
+    *out_period = period;
+    if (ti.qpcVBlank)                                     // phase: last vblank in qpc ticks
+        *out_last_vsync = (double)ti.qpcVBlank / (double)freq.QuadPart;
+    return true;
 }
 
 // releases the memory dc, dib section, and cpu buffer
@@ -328,6 +360,7 @@ void ui_window_resize(UiWindow* w, int nw, int nh) {
 void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
     if (!w || n <= 0) return;
     if (!w->mem_dc || !w->dib_bits) return;              // nothing to present
+    ui_metrics_present_begin();                                   // present stopwatch
 
     if (w->is_popup) {
         uint32_t* px = (uint32_t*)w->dib_bits;
@@ -357,14 +390,21 @@ void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
         bf.AlphaFormat         = AC_SRC_ALPHA;
         UpdateLayeredWindow(w->hwnd, NULL, NULL, &sz,
                             w->mem_dc, &pt_src, 0, &bf, ULW_ALPHA);
+        ui_metrics_present_end();                                 // present stopwatch
         return;
     }
 
     RECT r;
-    if (!GetClientRect(w->hwnd, &r)) return;             // client rect failed
+    if (!GetClientRect(w->hwnd, &r)) {                   // client rect failed
+        ui_metrics_present_end();
+        return;
+    }
     int cw = r.right - r.left;                           // client width
     int ch = r.bottom - r.top;                           // client height
-    if (cw <= 0 || ch <= 0) return;                      // minimized or degenerate
+    if (cw <= 0 || ch <= 0) {                            // minimized or degenerate
+        ui_metrics_present_end();
+        return;
+    }
 
     HDC hdc = GetDC(w->hwnd);                            // window dc
 
@@ -386,6 +426,7 @@ void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
     }
 
     ReleaseDC(w->hwnd, hdc);
+    ui_metrics_present_end();                                     // present stopwatch
 }
 
 // blits the cpu framebuffer into the dib section and to the client area
