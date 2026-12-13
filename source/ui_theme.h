@@ -55,8 +55,9 @@
 #define UI_BTN_H        30             // button height in pixels
 #define UI_INPUT_H      30             // input field height in pixels
 #define UI_CB_SIZE      16             // checkbox/radio box size
-#define UI_TABLE_ROW_H    28           // table row height in pixels
-#define UI_TABLE_CELL_PAD 10           // horizontal padding inside a cell
+#define UI_ICON_DEFAULT_SIZE 18        // ui.icon widget size in pixels when unset
+#define UI_TABLE_ROW_H       28        // table row height in pixels
+#define UI_TABLE_CELL_PAD    10        // horizontal padding inside a cell
 #define UI_SCROLL_W     10             // scrollbar width in pixels
 #define UI_FOCUS_W      2              // focus ring width in pixels
 
@@ -213,6 +214,7 @@
 // status bar
 #define UI_STATUSBAR_H     26           // status bar height in pixels
 #define UI_STATUS_ITEM_PAD 8            // horizontal padding inside a status item
+#define UI_STATUS_ICON_SIZE 16         // status item glyph size in pixels when unset
 #define UI_C_STATUSBAR_BG  0xFF181818u  // matches the titlebar
 #define UI_C_STATUSBAR_FG  0xFF969696u  // dimmer than body text
 #define UI_C_STATUSBAR_HOV 0xFF2A2D2Eu  // hover background for clickable items

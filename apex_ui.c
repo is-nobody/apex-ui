@@ -8,6 +8,7 @@
 #include "ui_internal.h"
 #include "ui_core.h"
 #include "ui_table.h"
+#include "ui_icon.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -629,7 +630,7 @@ void ui_nodes_release_all(UiContext* c) {
 
 // converts widget options into an opts table value; none when nothing is set
 static Value opts_to_table(ApexUIOpts o) {
-    bool any = o.id || o.css_class ||
+    bool any = o.id || o.css_class || o.size_name ||
                o.width != 0.0 || o.height != 0.0 || o.disabled || o.checked;
     if (!any) return MAKE_NONE();
     Table* t = uival_table_create(8);
@@ -644,10 +645,16 @@ static Value opts_to_table(ApexUIOpts o) {
         kset(t, "css_class", v);         // stored for hosts; the core keeps it
         uival_value_decref(v);
     }
+    if (o.size_name) {                   // built-in glyph drawn inside the widget
+        Value v = str_or_none(o.size_name);
+        kset(t, "icon", v);
+        uival_value_decref(v);
+    }
     if (o.width  != 0.0) kset(t, "width",  MAKE_NUMBER(o.width));
     if (o.height != 0.0) kset(t, "height", MAKE_NUMBER(o.height));
     if (o.disabled)      kset(t, "disabled", MAKE_BOOL(true));
     if (o.checked)       kset(t, "checked", MAKE_BOOL(true));
+    if (o.size   != 0.0) kset(t, "size",   MAKE_NUMBER(o.size));
     return MAKE_TABLE(t);
 }
 
@@ -762,6 +769,58 @@ ApexUINode* apex_ui_checkbox(ApexUIContext* ctx, const char* label) {
 // a checkbox with a text label and options; opts.checked sets the initial state
 ApexUINode* apex_ui_checkbox_ex(ApexUIContext* ctx, const char* label, ApexUIOpts opts) {
     return node_leaf((UiContext*)ctx, "checkbox", label, opts);  // opts.checked flows through
+}
+
+// icon: a built-in glyph widget; name is resolved by the icon registry at render
+static ApexUINode* node_icon(UiContext* c, const char* name, ApexUIOpts opts) {
+    Value ov = opts_to_table(opts);
+    Table* t = uival_table_create(8);
+    if (!t) { uival_value_decref(ov); return NULL; }
+    Value tv = MAKE_STRING(uival_string_create("icon", 4));
+    kset(t, "__t", tv);
+    uival_value_decref(tv);                    // kset retained its own reference
+    if (name) {                                // content carries the icon name
+        Value nv = str_or_none(name);
+        kset(t, "content", nv);
+        uival_value_decref(nv);
+    }
+    if (IS_TABLE(ov)) {                        // size / id land here
+        kset(t, "opts", ov);
+        merge_opts(t, ov);
+    }
+    uival_value_decref(ov);
+    return node_track(c, MAKE_TABLE(t));
+}
+
+// a built-in icon glyph ("lightning", "home", ...)
+ApexUINode* apex_ui_icon(ApexUIContext* ctx, const char* name) {
+    return node_icon((UiContext*)ctx, name, (ApexUIOpts){0});
+}
+
+// a built-in icon glyph with options; opts.size scales it
+ApexUINode* apex_ui_icon_ex(ApexUIContext* ctx, const char* name, ApexUIOpts opts) {
+    return node_icon((UiContext*)ctx, name, opts);
+}
+
+// number of built-in icon glyphs
+int apex_ui_icon_count(void) {
+    return ui_icon_count();
+}
+
+// canonical name of glyph index i; null when out of range
+const char* apex_ui_icon_name(int i) {
+    return ui_icon_name(i);
+}
+
+// resolves a name (or alias) to a glyph index; -1 when unknown
+int apex_ui_icon_find(const char* name) {
+    return name ? ui_icon_lookup(name, (int)strlen(name)) : -1;
+}
+
+// canonical icon names in registry order
+extern const char* const k_icon_names_public[UI_ICON_COUNT + 1];
+const char* const* apex_ui_icon_names(void) {
+    return k_icon_names_public;
 }
 
 // input: the text is the initial content of the field
@@ -1104,6 +1163,28 @@ static Value ctor_spacer_argv(int argc, Value* argv) {
     return MAKE_TABLE(t);                     // caller owns the descriptor
 }
 
+// value-layer icon constructor; argv is (name, size_or_opts?)
+static Value ctor_icon_argv(int argc, Value* argv) {
+    if (argc < 1 || !IS_STRING(argv[0])) return MAKE_NONE();  // a name is required
+    Value size_v = MAKE_NONE();
+    Value opts_v = MAKE_NONE();
+    if (argc >= 2) {
+        if (IS_NUMBER(argv[1])) {             // bare number: glyph size in px
+            size_v = argv[1];
+        } else if (IS_TABLE(argv[1])) {       // table: option fields
+            opts_v = argv[1];
+        }
+    }
+    Value v = make_leaf("icon", argv[0], opts_v);
+    if (IS_TABLE(v) && !IS_NONE(size_v))
+        kset(AS_TABLE(v), "size", size_v);    // number beats an opts "size"
+    if (IS_TABLE(v) && IS_TABLE(opts_v)) {
+        // keep the raw opts table for hosts; fields were already merged
+        kset(AS_TABLE(v), "opts", opts_v);
+    }
+    return v;
+}
+
 // name-based dispatcher over the value layer ("ui.button", "ui.init", ...)
 bool apex_ui_call(ApexUIContext* ctx, const char* name,
                  int argc, const apex_ui_value* args, apex_ui_value* result) {
@@ -1169,6 +1250,7 @@ bool apex_ui_call(ApexUIContext* ctx, const char* name,
     else if (strcmp(name, "ui.tree") == 0)         { r = ctor_tree_argv(argc, argv); }
     else if (strcmp(name, "ui.tabs") == 0)         { r = ctor_tabs_argv(argc, argv); }
     else if (strcmp(name, "ui.spacer") == 0)       { r = ctor_spacer_argv(argc, argv); }
+    else if (strcmp(name, "ui.icon") == 0)        { r = ctor_icon_argv(argc, argv); }
 
     else if (strcmp(name, "ui.vbox") == 0)         { r = make_container("vbox", argc >= 1 ? argv[0] : MAKE_NONE(), argc >= 2 ? argv[1] : MAKE_NONE()); }
     else if (strcmp(name, "ui.hbox") == 0)         { r = make_container("hbox", argc >= 1 ? argv[0] : MAKE_NONE(), argc >= 2 ? argv[1] : MAKE_NONE()); }

@@ -154,8 +154,10 @@ bool apex_ui_call(ApexUIContext* ctx, const char* name,
 typedef struct {
     const char* id;         // stable widget identity, reported back by events
     const char* css_class;  // styling tag; stored on the descriptor for hosts
+    const char* size_name;  // built-in icon drawn inside the widget ("save", ...)
     double      width;      // explicit pixel width, 0 = auto
     double      height;     // explicit pixel height, 0 = auto
+    double      size;       // explicit icon glyph size, 0 = widget default
     bool        disabled;   // greyed out and input-ignoring
     bool        checked;    // initial checkbox state
 } ApexUIOpts;
@@ -166,6 +168,11 @@ typedef struct ApexUINode ApexUINode;
 // a push button with a text label
 ApexUINode* apex_ui_button(ApexUIContext* ctx, const char* label);
 ApexUINode* apex_ui_button_ex(ApexUIContext* ctx, const char* label, ApexUIOpts opts);
+
+// an icon widget showing a built-in glyph ("lightning", "home", "search", ...)
+// from the 18-glyph set below; opts.size scales it, opts.id names it for events
+ApexUINode* apex_ui_icon(ApexUIContext* ctx, const char* name);
+ApexUINode* apex_ui_icon_ex(ApexUIContext* ctx, const char* name, ApexUIOpts opts);
 
 // a line of body text
 ApexUINode* apex_ui_label(ApexUIContext* ctx, const char* text);
@@ -217,6 +224,18 @@ void apex_ui_render(ApexUIContext* ctx, ApexUINode* const* roots, size_t n);
 
 // convenience for a single root
 void apex_ui_render_one(ApexUIContext* ctx, ApexUINode* root);
+
+// number of built-in icon glyphs ("lightning", "home", "search", ...)
+int  apex_ui_icon_count(void);
+
+// canonical name of glyph index i; null when out of range
+const char* apex_ui_icon_name(int i);
+
+// resolves a name (or alias: "bolt", "gear", "x", ...) to a glyph index; -1 when unknown
+int  apex_ui_icon_find(const char* name);
+
+// null-terminated list of every built-in icon name, canonical order
+const char* const* apex_ui_icon_names(void);
 
 // releases the staged nodes and the committed tree without rendering
 void apex_ui_clear(ApexUIContext* ctx);

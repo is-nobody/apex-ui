@@ -18,22 +18,26 @@ class Opts {
 public:
     const char* id        = nullptr;  // stable identity, reported back by events
     const char* css_class = nullptr;  // styling tag for hosts
+    const char* icon      = nullptr;  // built-in glyph drawn inside the widget
     double      width     = 0.0;      // explicit pixel width, 0 = auto
     double      height    = 0.0;      // explicit pixel height, 0 = auto
+    double      size      = 0.0;      // glyph size for Opts::icon, 0 = default
     bool        disabled  = false;    // greyed out, input-ignoring
     bool        checked   = false;    // initial checkbox state
 
     Opts&       with_id(const char* v) { id = v;        return *this; }  // fluent setter
     Opts&    with_class(const char* v) { css_class = v; return *this; }  // fluent setter
+    Opts&      with_icon(const char* v) { icon = v;     return *this; }  // fluent setter
     Opts&         with_width(double v) { width = v;     return *this; }  // fluent setter
     Opts&        with_height(double v) { height = v;    return *this; }  // fluent setter
+    Opts&         with_size(double v) { size = v;       return *this; }  // fluent setter
     Opts& with_disabled(bool v = true) { disabled = v;  return *this; }  // fluent setter
     Opts&  with_checked(bool v = true) { checked = v;   return *this; }  // fluent setter
 
     ApexUIOpts to_c() const {                                           // plain-c view
         ApexUIOpts o;
-        o.id = id; o.css_class = css_class;
-        o.width = width; o.height = height;
+        o.id = id; o.css_class = css_class; o.size_name = icon;
+        o.width = width; o.height = height; o.size = size;
         o.disabled = disabled;
         o.checked = checked;
         return o;
@@ -89,6 +93,8 @@ public:
     Node label(const char* text, Opts opts);
     Node heading(const char* text);                                // heading text, larger font
     Node heading(const char* text, Opts opts);
+    Node icon(const char* name);                                   // built-in icon glyph
+    Node icon(const char* name, Opts opts);                        // opts.size scales it
     Node separator();                                              // horizontal rule
     Node separator(Opts opts);
     Node spacer();                                                 // flexible gap

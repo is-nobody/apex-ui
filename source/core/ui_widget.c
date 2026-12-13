@@ -22,6 +22,7 @@ Widget* ui_widget_alloc(UiContext* ctx) {
     Widget* w = &ctx->pool[ctx->pool_used++];             // take next slot
     memset(w, 0, sizeof(*w));                             // clear every field
     w->req_w = w->req_h = -1;                             // no explicit size requested
+    w->icon_id = -1;                                      // no built-in glyph; 0 is a valid index
     w->align = AL_STRETCH;                                // default align: fill parent
     w->justify = JU_START;                                // default justify: pack to start
     w->visible = true;                                    // visible by default
@@ -129,13 +130,14 @@ const char* widget_kind_name(WidgetKind k) {
         case WK_TEXT_AREA:    return "text_area";
         case WK_STATUSBAR:    return "statusbar";
         case WK_STATUS_ITEM:  return "status_item";
+        case WK_ICON:         return "icon";
     }
     return "widget";                                      // fallback for unknown kinds
 }
 
 // returns true if the widget kind participates in keyboard focus
 bool widget_focusable(WidgetKind k) {
-    return k == WK_BUTTON || k == WK_CHECKBOX ||
+    return k == WK_BUTTON || k == WK_CHECKBOX || k == WK_ICON ||
            k == WK_INPUT || k == WK_NUMBER_INPUT || k == WK_DROPDOWN ||
            k == WK_TEXT_AREA;
 }

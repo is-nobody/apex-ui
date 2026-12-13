@@ -310,6 +310,12 @@ static void measure(UiContext* ctx, Widget* w, float avail_w) {
             w->meas_h = UI_STATUSBAR_H;
             break;
         }
+        case WK_ICON: {                                        // fixed square glyph
+            float sz = w->icon_size > 0 ? w->icon_size : UI_ICON_DEFAULT_SIZE;
+            w->meas_w = sz;
+            w->meas_h = sz;
+            break;
+        }
         case WK_TABS: {                                      // horizontal tab strip
             // preferred width is content-driven
             float natural = tabs_natural_width(ctx, w);

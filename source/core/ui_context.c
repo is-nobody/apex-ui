@@ -38,7 +38,8 @@ UiContext* apex_ui_context_create(void) {
         "columns", "rows", "stripe", "header",
         "nodes", "selected", "indent", "expanded",
         "tabs", "closeable", "add_button", "reorder",
-        "tooltip", "tooltip_delay", "left", "right", "text", "title", "collapsed", "gutter", "resizable", "step"
+        "tooltip", "tooltip_delay", "left", "right", "text", "title", "collapsed", "gutter", "resizable", "step",
+        "size", "icon"
     };
     if (!uival_string_intern_table_init(&ctx->intern_table)) {          // intern storage for field names
         free(ctx);

@@ -6,6 +6,7 @@
 #include "ui_render.h"
 #include "ui_text.h"
 #include "ui_widgets.h"
+#include "ui_icon.h"
 #include "ui_window.h"
 #include <string.h>
 #include <math.h>
@@ -98,12 +99,30 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
                 else if (w->hovered) bg = UI_C_ACCENT_H;  // slightly brighter on hover
                 ui_painter_fill_round(x, y, ww, hh, UI_RADIUS, bg);
                 ui_painter_stroke_round(x, y, ww, hh, UI_RADIUS, UI_C_BORDER_S);
-                float fs = UI_FS_BODY;
-                float tw = ctx->font ? ui_text_measure_cached(ctx, w->text.ptr, w->text.len, fs) : w->text.len*8.0f;
-                float tx = x + (ww - tw) * 0.5f;           // center horizontally
-                float base = y + (hh + fs * 0.7f) * 0.5f;  // vertically center the cap height
                 uint32_t tc = w->disabled ? UI_C_DIS_FG : UI_C_ACCENT_T;
-                ui_draw_text_at(ctx, tx, base, w->text.ptr, w->text.len, fs, tc);
+                float fs = UI_FS_BODY;
+                float tw = 0;
+                int icon_sz = 0;
+                if (w->icon_id >= 0) {                    // optional leading glyph
+                    icon_sz = (int)(w->icon_size > 0 ? w->icon_size
+                                                   : UI_ICON_DEFAULT_SIZE);
+                    if (icon_sz > hh - 6) icon_sz = hh - 6;
+                    if (icon_sz < 8)      icon_sz = 8;
+                    if (w->text.len > 0 && ctx->font)
+                        tw = ui_text_measure_cached(ctx, w->text.ptr, w->text.len, fs);
+                } else if (ctx->font) {
+                    tw = ui_text_measure_cached(ctx, w->text.ptr, w->text.len, fs);
+                }
+                float content_w = tw + (icon_sz ? icon_sz + 6 : 0);
+                float cx = x + (ww - content_w) * 0.5f;   // center the whole content run
+                if (icon_sz) {                            // glyph left of the label
+                    int iy = y + (hh - icon_sz) / 2;
+                    uint32_t ic = w->disabled ? UI_C_DIS_FG : UI_C_ACCENT_T;
+                    ui_icon_blit(w->icon_id, (int)cx, iy, icon_sz, ic);
+                    cx += icon_sz + 6;
+                }
+                float base = y + (hh + fs * 0.7f) * 0.5f;  // vertically center the cap height
+                ui_draw_text_at(ctx, cx, base, w->text.ptr, w->text.len, fs, tc);
                 break;
             }
             case WK_CHECKBOX: {
@@ -472,10 +491,44 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
                 if (w->hovered)
                     ui_painter_fill_round(x + 2, y + 2, ww - 4, hh - 4, 3, UI_C_STATUSBAR_HOV);
                 float fs = UI_FS_SMALL;
-                float base = y + (hh + fs * 0.7f) * 0.5f;
                 float tw = ctx->font ? ui_text_measure_cached(ctx, w->text.ptr, w->text.len, fs) : w->text.len * 8.0f;
-                float tx = x + (ww - tw) * 0.5f;
+                float base = y + (hh + fs * 0.7f) * 0.5f;
+                float tw_adj = tw;
+                float tx = x + (ww - tw_adj) * 0.5f;
+                if (w->icon_id >= 0) {                     // glyph replaces the caption
+                    int isz = (int)(w->icon_size > 0 ? w->icon_size
+                                                   : UI_STATUS_ICON_SIZE);
+                    if (isz > hh - 2) isz = hh - 2;       // only trim if the box truly can't fit
+                    if (isz < 8)     isz = 8;
+                    int iy = y + (hh - isz) / 2;
+                    tx = x + (ww - isz) * 0.5f;
+                    if (w->text.len > 0 && ctx->font) {    // caption: icon left, text right
+                        tx = x + (ww - (isz + 4 + tw)) * 0.5f;
+                        ui_icon_blit(w->icon_id, (int)tx, iy, isz,
+                                     w->disabled ? UI_C_DIS_FG : UI_C_FG);
+                        ui_draw_text_at(ctx, (float)(tx + isz + 4), base,
+                                        w->text.ptr, w->text.len, fs, UI_C_STATUSBAR_FG);
+                    } else {
+                        ui_icon_blit(w->icon_id, (int)tx, iy, isz,
+                                     w->disabled ? UI_C_DIS_FG : UI_C_FG);
+                    }
+                    break;
+                }
                 ui_draw_text_at(ctx, tx, base, w->text.ptr, w->text.len, fs, UI_C_STATUSBAR_FG);
+                break;
+            }
+            case WK_ICON: {
+                // a standalone glyph: dimmed when disabled, dim grey until hovered
+                float sz = w->icon_size > 0 ? w->icon_size : UI_ICON_DEFAULT_SIZE;
+                if (sz > ww) sz = (float)ww;
+                if (sz > hh) sz = (float)hh;
+                int isz = (int)(sz + 0.5f);
+                if (isz < 8) isz = 8;
+                int ix = x + (ww - isz) / 2;
+                int iy = y + (hh - isz) / 2;
+                uint32_t ic = w->disabled ? UI_C_DIS_FG
+                          : (w->hovered || w->pressed ? UI_C_FG : UI_C_FG_DIM);
+                ui_icon_blit(w->icon_id, ix, iy, isz, ic);
                 break;
             }
             case WK_TABS:

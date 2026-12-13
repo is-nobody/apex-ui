@@ -946,6 +946,55 @@ void blit_close_x_shared(int ox, int oy, uint32_t c) {
     }
 }
 
+// largest blit box the scratch row below can hold
+#define UI_COV_BLIT_MAX 512
+
+// blits a coverage bitmap, box-filter scaled from its native cw x ch grid to a w x h box
+void ui_painter_blit_cov(int x, int y, int w, int h,
+                         const uint8_t* cov, int cw, int ch, uint32_t c) {
+    if (!cov || cw <= 0 || ch <= 0 || w <= 0 || h <= 0) return;   // degenerate
+    if (w > UI_COV_BLIT_MAX) return;               // box wider than the scratch row
+
+    int x0 = 0, y0 = 0, x1 = w, y1 = h;            // clip window in box space
+    if (x + x0 < g_clip_x0) x0 = g_clip_x0 - x;
+    if (y + y0 < g_clip_y0) y0 = g_clip_y0 - y;
+    if (x + x1 > g_clip_x1) x1 = g_clip_x1 - x;
+    if (y + y1 > g_clip_y1) y1 = g_clip_y1 - y;
+    if (x0 >= x1 || y0 >= y1) return;              // fully clipped
+
+    uint32_t ca = (c >> 24) & 0xFF;
+    if (!ca) return;                               // fully transparent color
+    uint32_t sr = (c >> 16) & 0xFF;
+    uint32_t sg = (c >>  8) & 0xFF;
+    uint32_t sb =  c        & 0xFF;
+
+    uint8_t scaled[UI_COV_BLIT_MAX];               // one scaled output row
+    for (int ty = y0; ty < y1; ty++) {
+        float sy0 = (float)ty * ch / h;            // source rows this target row covers
+        float sy1 = (float)(ty + 1) * ch / h;
+        for (int tx = x0; tx < x1; tx++) {
+            float sx0 = (float)tx * cw / w;        // source cols this target col covers
+            float sx1 = (float)(tx + 1) * cw / w;
+            float acc = 0, area = 0;                // coverage sum and weight sum
+            for (int sc = (int)sy0; sc < (int)ceilf(sy1); sc++) {
+                if (sc < 0 || sc >= ch) continue;
+                float wy = fminf((float)sc + 1, sy1) - fmaxf((float)sc, sy0);
+                if (wy <= 0) continue;
+                for (int sx = (int)sx0; sx < (int)ceilf(sx1); sx++) {
+                    if (sx < 0 || sx >= cw) continue;
+                    float wx = fminf((float)sx + 1, sx1) - fmaxf((float)sx, sx0);
+                    if (wx <= 0) continue;
+                    acc  += (float)cov[sc * cw + sx] * wx * wy;
+                    area += wx * wy;
+                }
+            }
+            scaled[tx] = area > 0 ? (uint8_t)(acc / area) : 0;
+        }
+        uint32_t* dst = g_pixels + (size_t)(y + ty) * g_stride + (x + x0);
+        blend_cov_row(dst, scaled + x0, x1 - x0, ca, sr, sg, sb);
+    }
+}
+
 // draws a single line of text at the given baseline position
 void ui_draw_text_at(UiContext* ctx, float x, float baseline,
                      const char* s, int len, float size, uint32_t color) {

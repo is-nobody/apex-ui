@@ -28,7 +28,8 @@ typedef enum {
     WK_INPUT, WK_DROPDOWN,
     WK_SEPARATOR, WK_SPACER, WK_TABLE, WK_TREE,
     WK_TABS, WK_VBOX, WK_HBOX, WK_PANEL, WK_VSCROLL, WK_HSCROLL,
-    WK_NUMBER_INPUT, WK_TEXT_AREA, WK_STATUSBAR, WK_STATUS_ITEM
+    WK_NUMBER_INPUT, WK_TEXT_AREA, WK_STATUSBAR, WK_STATUS_ITEM,
+    WK_ICON
 } WidgetKind;  // leaf widget kinds then container kinds
 
 typedef enum { AL_START, AL_CENTER, AL_END, AL_STRETCH } Align;  // cross-axis child placement
@@ -106,6 +107,8 @@ struct Widget {
     bool   hovered, pressed, focused;    // per-frame interaction flags
     int    hover_row;                    // wk_tree: hovered row index, -1 = none
     bool   checked;                      // checkbox state
+    int    icon_id;                       // built-in glyph index, -1 = none (icon / button / status item)
+    float  icon_size;                     // glyph draw size in pixels
     double num_min, num_max;             // number_input bounds
     double num_step;                      // number_input increment per wheel notch / key / button
 
@@ -361,7 +364,8 @@ typedef enum {
     UK_COLUMNS, UK_ROWS, UK_STRIPE, UK_HEADER, UK_NODES, UK_SELECTED,
     UK_INDENT, UK_EXPANDED, UK_TABS, UK_CLOSEABLE, UK_ADD_BUTTON, UK_REORDER,
     UK_TOOLTIP, UK_TOOLTIP_DELAY, UK_LEFT, UK_RIGHT, UK_TEXT, UK_TITLE,
-    UK_COLLAPSED, UK_GUTTER, UK_RESIZABLE, UK_STEP, UK_COUNT
+    UK_COLLAPSED, UK_GUTTER, UK_RESIZABLE, UK_STEP, UK_SIZE, UK_ICON,
+    UK_COUNT
 } UiKeyId;
 
 // modal dialog
@@ -783,6 +787,10 @@ void ui_painter_stroke_rect(int x, int y, int w, int h, uint32_t c);
 
 // outlined rounded rectangle
 void ui_painter_stroke_round(int x, int y, int w, int h, int r, uint32_t c);
+
+// blits a coverage bitmap, box-filter scaled from cw x ch to a w x h box
+void ui_painter_blit_cov(int x, int y, int w, int h,
+                         const uint8_t* cov, int cw, int ch, uint32_t c);
 
 // push a scissor rectangle
 void ui_painter_push_clip(int x, int y, int w, int h);

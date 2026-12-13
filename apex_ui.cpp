@@ -52,6 +52,16 @@ Node Ui::heading(const char* text, Opts opts) {
     return Node(apex_ui_heading_ex(ctx_, text, opts.to_c()));
 }
 
+// a built-in icon glyph ("lightning", "home", ...)
+Node Ui::icon(const char* name) {
+    return Node(apex_ui_icon(ctx_, name));
+}
+
+// a built-in icon glyph with options; opts.size scales it
+Node Ui::icon(const char* name, Opts opts) {
+    return Node(apex_ui_icon_ex(ctx_, name, opts.to_c()));
+}
+
 // a horizontal rule
 Node Ui::separator() {
     return Node(apex_ui_separator(ctx_));

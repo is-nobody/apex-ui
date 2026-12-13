@@ -7,6 +7,7 @@
 #include "ui_hash.h"
 #include "ui_table.h"
 #include "ui_widgets.h"
+#include "ui_icon.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -38,6 +39,7 @@ static WidgetKind kind_from_str_n(const char* s, int n) {
     if (STR_EQ(s,n,"text_area"))    return WK_TEXT_AREA;
     if (STR_EQ(s,n,"statusbar"))    return WK_STATUSBAR;
     if (STR_EQ(s,n,"status_item"))  return WK_STATUS_ITEM;
+    if (STR_EQ(s,n,"icon"))         return WK_ICON;
     return WK_TEXT;
 }
 
@@ -107,6 +109,17 @@ static void build_status_items(UiContext* ctx, Widget* parent, Table* arr) {
         if (ui_table_get_str_view(it, ctx->key_cache[UK_TOOLTIP], &ttv))
             c->tooltip = arena_dup(ctx, ttv.ptr, ttv.len);
 
+        // "icon" replaces the caption with a built-in glyph
+        StrView sic;
+        if (ui_table_get_str_view(it, ctx->key_cache[UK_ICON], &sic)) {
+            int iid = ui_icon_lookup(sic.ptr, sic.len);
+            if (iid >= 0) {
+                c->icon_id = iid;
+                double sz = ui_table_get_num_key(it, ctx->key_cache[UK_SIZE], 0);
+                if (sz > 0 && sz <= 256) c->icon_size = (float)sz;
+            }
+        }
+
         widget_add_child(ctx, parent, c);
     }
 }
@@ -170,6 +183,24 @@ Widget* ui_build_tree(UiContext* ctx, Value descr, Widget* parent, int idx) {
                                                 UI_TOOLTIP_DELAY_DEFAULT);  // hover delay
 
     w->checked = ui_table_get_bool_key(t, ctx->key_cache[UK_CHECKED], false);  // checkbox state
+
+    // "icon" names a built-in glyph on any widget that can draw one
+    {
+        StrView icv;
+        if (ui_table_get_str_view(t, ctx->key_cache[UK_ICON], &icv)) {
+            int iid = ui_icon_lookup(icv.ptr, icv.len);
+            if (iid >= 0) w->icon_id = iid;            // unknown name: keep -1
+        }
+    }
+    {
+        double sz = ui_table_get_num_key(t, ctx->key_cache[UK_SIZE], 0);
+        if (sz > 0 && sz <= 256) w->icon_size = (float)sz;
+    }
+
+    if (w->kind == WK_ICON && w->icon_id < 0) {
+        // no resolvable glyph: fall back to text so the widget still renders
+        w->kind = WK_TEXT;
+    }
 
     WidgetState* st = ui_state_get(ctx, w->id);             // pull persistent state
 

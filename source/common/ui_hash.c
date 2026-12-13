@@ -100,6 +100,7 @@ uint64_t ui_visual_hash(Widget* w) {
     fp ^= (uint64_t)(uint32_t)w->tab_press_close << 24;
     fp ^= (uint64_t)(uint32_t)(w->tab_drag_idx + 1)   << 25;  // +1 so -1 doesn't collapse
     fp ^= (uint64_t)(uint32_t)(w->tab_drag_target + 1) << 27;
+    fp ^= (uint64_t)(uint32_t)(w->icon_id + 1) << 28;  // icon glyph, +1 so -1 doesn't collapse
     fp ^= sy_bits;
     fp ^= ch_bits;
     fp ^= (uint64_t)(uintptr_t)w->input_value.ptr;
@@ -121,6 +122,8 @@ uint64_t ui_visual_hash(Widget* w) {
     h = ui_hash_bytes64(h, &w->blink_on,        sizeof(w->blink_on));         // input caret blink
     h = ui_hash_bytes64(h, &scroll_q,         sizeof(scroll_q));         // quantized scroll offset
     h = ui_hash_bytes64(h, &w->content_h,       sizeof(w->content_h));        // scroll content height
+    h = ui_hash_bytes64(h, &w->icon_id,        sizeof(w->icon_id));         // icon glyph, -1 = none
+    h = ui_hash_bytes64(h, &w->icon_size,      sizeof(w->icon_size));       // icon draw size
     h = ui_hash_bytes64(h, &w->drop_open,      sizeof(w->drop_open));         // dropdown expanded
     h = ui_hash_bytes64(h, &w->drop_selected,  sizeof(w->drop_selected));     // selected option index
     h = ui_hash_bytes64(h, &w->tab_hover_idx,   sizeof(w->tab_hover_idx));    // hovered tab
