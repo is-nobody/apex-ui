@@ -79,6 +79,7 @@ Value ui_event_to_table(UiContext* ctx, const UiEvent* ev) {
     k = ui_intern(ctx, "value");                              // "value" = event payload, type varies
     if (strcmp(ev->widget_type, "number_input") == 0 ||
         strcmp(ev->widget_type, "tab_move")     == 0 ||
+        strcmp(ev->widget_type, "panel_resize") == 0 ||
         ev->kind == EV_SCROLL) {
         v = MAKE_NUMBER(ev->num_value);                   // numeric widget: value is a number
     } else if (ev->str_value && strcmp(ev->widget_type, "tab_close") != 0) {
