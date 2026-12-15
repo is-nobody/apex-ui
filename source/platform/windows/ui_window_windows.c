@@ -109,11 +109,10 @@ bool ui_window_display_timing(UiWindow* w, double* out_period, double* out_last_
     ti.cbSize = sizeof(ti);
     if (FAILED(fn(w->hwnd, &ti))) return false;           // composition disabled
 
-    // the refresh period arrives as a qpc ratio: seconds = ratio / qpc rate
-    double pn = (double)ti.qpcRefreshPeriod.uiNumerator;
-    double pd = (double)ti.qpcRefreshPeriod.uiDenominator;
-    if (pn <= 0.0 || pd <= 0.0) return false;             // dwm not reporting a rate
-    double period = (pn / pd) / (double)freq.QuadPart;
+    // the refresh period arrives in qpc ticks
+    double pn = (double)ti.qpcRefreshPeriod;
+    if (pn <= 0.0) return false;                          // dwm not reporting a rate
+    double period = pn / (double)freq.QuadPart;
     if (period <= 0.005 || period > 0.100) return false;  // sanity gate on the answer
     *out_period = period;
     if (ti.qpcVBlank)                                     // phase: last vblank in qpc ticks

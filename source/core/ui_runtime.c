@@ -165,7 +165,7 @@ static void ui_dialog_fade_composite(UiContext* ctx) {
     bool stale = !ctx->dlg_base_valid ||
                  ctx->dlg_base_w != ctx->win_w || ctx->dlg_base_h != ctx->win_h ||
                  ctx->dlg_base_stride != stride ||
-                 ctx->dlg_base_geom != ctx->geom_gen ||
+                 (uint32_t)ctx->dlg_base_geom != ctx->geom_gen ||
                  ctx->dlg_base_hash != ctx->last_descr_hash;
     if (ctx->dlg_base == NULL || stale) {               // (re)build the cache
         // the cache must be laid out with the window's own pitch
