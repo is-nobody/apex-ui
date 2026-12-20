@@ -14,6 +14,9 @@ typedef struct UiFont UiFont;
 // decode a ttf from memory
 UiFont* ui_font_load_memory(const uint8_t* data, size_t len);
 
+// self-extract and load the builtin apex font compiled into the binary
+UiFont* ui_font_load_embedded(void);
+
 // load the platform's default ui font
 UiFont* ui_font_load_system(void);
 

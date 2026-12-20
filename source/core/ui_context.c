@@ -24,9 +24,11 @@ UiContext* apex_ui_context_create(void) {
     ctx->title_end_x = 14;                                        // left_pad
     ctx->pace_period_scale = 1.0;                                 // full target rate until degraded
 
-    ctx->font = ui_font_load_system();                            // try to load a default font
+    ctx->font = ui_font_load_embedded();                         // builtin font compiled into the binary
     if (!ctx->font) {
-        fprintf(stderr, "[ui] no system font available; text will not render\n");
+        ctx->font = ui_font_load_system();                       // fall back to the platform font
+        if (!ctx->font)
+            fprintf(stderr, "[ui] no font available; text will not render\n");
     }
 
     // pre-intern every descriptor field name once; saves a hash + lookup per field per widget

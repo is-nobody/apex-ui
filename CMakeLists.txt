@@ -19,6 +19,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # options
 option(APEXUI_BUILD_SHARED "Build Apex UI as a shared library instead of static" OFF)
 option(APEXUI_ENABLE_METRICS "Compile the debug instrumentation counters into the library" OFF)
+option(APEXUI_EMBED_FONT "Embed the builtin Apex font (source/apex-font.ttf) into the library" ON)
 
 # platform window backend + libs
 set(APEXUI_WINDOW_SOURCES)
@@ -116,8 +117,53 @@ set(APEXUI_SOURCES
     source/render/ui_titlebar.c
     source/render/ui_text.c
     source/render/ui_font.c
+    source/render/ui_font_embedded.c
     source/render/ui_font_system.c
 )
+
+# builtin font
+set(APEXUI_FONT_TTF "${CMAKE_CURRENT_SOURCE_DIR}/source/apex-font.ttf")
+set(APEXUI_FONT_GEN "${CMAKE_CURRENT_BINARY_DIR}/generated/ui_font_data.c")
+
+if(APEXUI_EMBED_FONT)
+    if(NOT EXISTS "${APEXUI_FONT_TTF}")
+        message(FATAL_ERROR "APEXUI_EMBED_FONT is ON but the builtin font is missing: ${APEXUI_FONT_TTF}")
+    endif()
+
+    # slurp the ttf as lowercase hex and measure it
+    file(READ "${APEXUI_FONT_TTF}" APEXUI_FONT_HEX HEX)
+    string(LENGTH "${APEXUI_FONT_HEX}" APEXUI_FONT_HEX_LEN)
+    if(APEXUI_FONT_HEX_LEN LESS 24)
+        message(FATAL_ERROR "builtin font is not a usable ttf: ${APEXUI_FONT_TTF}")
+    endif()
+
+    # hex pairs become c initializers, 32 bytes per line for a reviewable diff
+    set(APEXUI_FONT_NL "
+")
+    set(APEXUI_FONT_INITIALIZER "")
+    set(APEXUI_FONT_OFF 0)
+    while(APEXUI_FONT_OFF LESS APEXUI_FONT_HEX_LEN)
+        string(SUBSTRING "${APEXUI_FONT_HEX}" ${APEXUI_FONT_OFF} 64 APEXUI_FONT_CHUNK)
+        string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," APEXUI_FONT_CHUNK "${APEXUI_FONT_CHUNK}")
+        string(APPEND APEXUI_FONT_INITIALIZER "    ${APEXUI_FONT_CHUNK}${APEXUI_FONT_NL}")
+        math(EXPR APEXUI_FONT_OFF "${APEXUI_FONT_OFF} + 64")
+    endwhile()
+    math(EXPR APEXUI_FONT_BYTE_LEN "${APEXUI_FONT_HEX_LEN} / 2")
+
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/apex_font_data.c.in"
+                   "${APEXUI_FONT_GEN}" @ONLY)
+
+    # a changed ttf must re-run cmake and regenerate the data
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${APEXUI_FONT_TTF}")
+    message(STATUS "Builtin font: embedding ${APEXUI_FONT_BYTE_LEN} bytes from source/apex-font.ttf")
+else()
+    # embedding off: empty symbols keep ui_font_load_embedded linkable
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/apex_font_data_empty.c.in"
+                   "${APEXUI_FONT_GEN}" @ONLY)
+    message(STATUS "Builtin font: not embedded (APEXUI_EMBED_FONT=OFF)")
+endif()
+
+list(APPEND APEXUI_SOURCES ${APEXUI_FONT_GEN})
 
 if(APEXUI_BUILD_SHARED)
     add_library(apex-ui SHARED ${APEXUI_SOURCES} ${APEXUI_WINDOW_SOURCES})
