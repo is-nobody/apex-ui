@@ -109,6 +109,7 @@ set(APEXUI_SOURCES
     source/layout/ui_layout.c
 
     source/render/ui_painter.c
+    source/render/ui_layer.c
     source/render/ui_render.c
     source/render/ui_icon.c
     source/render/ui_blit.c

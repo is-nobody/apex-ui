@@ -785,6 +785,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             break;
         case UW_EV_MOUSEUP:
             if (e->button == 1) {                                 // left button released
+                ui_menubar_handle_mouseup(ctx);
                 ctx->input.lmb = false;
 
                 if (ctx->scrollbar_drag_id) {                     // finish a scrollbar drag

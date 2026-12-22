@@ -82,6 +82,34 @@ void ui_painter_init_alpha(uint32_t* p, int w, int h) {
     ui_painter_init_alpha_stride(p, w, h, w);            // stride matches width: tight buffer
 }
 
+// the painter's state while it is redirected into an offscreen layer
+static struct { uint32_t* px; int w, h, stride, depth, clip[16][4]; bool alpha; } g_saved;
+
+// redirect painting into a tight w*h buffer; does not nest
+void ui_painter_target_begin(uint32_t* p, int w, int h) {
+    g_saved.px = g_pixels; g_saved.w = g_w; g_saved.h = g_h;
+    g_saved.stride = g_stride; g_saved.depth = clip_depth; g_saved.alpha = g_alpha_canvas;
+    memcpy(g_saved.clip, clip_stack, sizeof(clip_stack));
+    ui_painter_init(p, w, h);
+}
+
+// back to the surface that was bound before ui_painter_target_begin
+void ui_painter_target_end(void) {
+    g_pixels = g_saved.px; g_w = g_saved.w; g_h = g_saved.h;
+    g_stride = g_saved.stride; clip_depth = g_saved.depth; g_alpha_canvas = g_saved.alpha;
+    g_text_dst_alpha_used = g_alpha_canvas;
+    memcpy(clip_stack, g_saved.clip, sizeof(clip_stack));
+    clip_refresh();
+    ui_text_set_clip(g_clip_x0, g_clip_y0, g_clip_x1, g_clip_y1);
+    ui_text_set_stride(g_stride);
+}
+
+// the bound surface and its current clip, for direct compositing
+void ui_painter_surface(uint32_t** p, int* stride, int* x0, int* y0, int* x1, int* y1) {
+    *p = g_pixels; *stride = g_stride;
+    *x0 = g_clip_x0; *y0 = g_clip_y0; *x1 = g_clip_x1; *y1 = g_clip_y1;
+}
+
 // pushes a scissor rect, intersected with the current top of the stack
 void ui_painter_push_clip(int x, int y, int w, int h) {
     if (clip_depth < 16) {                              // hard cap to bound recursion

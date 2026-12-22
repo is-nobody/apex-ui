@@ -93,7 +93,7 @@ static bool blit_blocked(UiContext* ctx, int x, int y, int rw, int rh) {
     if (ctx->dialog.active) return true;
     if (ctx->context_menu.active) return true;
     if (ctx->tooltip_shown_id) return true;
-    if (ui_menubar_has_open(ctx)) return true;
+    if (ui_menubar_has_open(ctx) || ui_menubar_busy(ctx)) return true;
 
     for (int i = 0; i < ctx->pool_used; i++) {        // open dropdown popups
         Widget* w = &ctx->pool[i];
@@ -530,7 +530,7 @@ static bool synth_eligible(UiContext* ctx) {
     if (ctx->full_repaint) return false;                // whole window repaints
     if (ctx->dialog.active || ctx->context_menu.active) // overlays above the tree
         return false;
-    if (ctx->tooltip_shown_id || ui_menubar_has_open(ctx))
+    if (ctx->tooltip_shown_id || ui_menubar_has_open(ctx) || ui_menubar_busy(ctx))
         return false;
     if (ctx->caret_blinked) return false;                // caret never rides a blit
     if (ctx->appearance_dirty) return false;             // hover: appearance, real path

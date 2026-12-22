@@ -9,6 +9,7 @@
 #include "ui_render.h"
 #include "ui_text.h"
 #include "ui_table.h"
+#include "ui_layer.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,6 +25,27 @@ typedef struct {
 // sentinel for open_menu / hover_menu
 #define MENU_NONE      (-1)                   // nothing open or hovered
 #define MENU_OVERFLOW  (-2)                   // the "..." chip is open or hovered
+
+// motion for menubar
+#define POP_IN_SEC     0.24f                  // from 95% size, 10px up, transparent
+#define POP_OUT_SEC    0.17f                  // to 97% size, 6px up, transparent
+#define CHIP_FADE_SEC  0.20f                  // label highlight
+#define CHIP_PRESS_SEC 0.15f                  // label press dip to 90%
+#define CHIP_SLOTS     33                     // 32 menus plus the "..." chip
+#define PANEL_SLOTS    8                      // dropdown plus submenu depth
+
+// one painted panel, kept as pixels so it can still animate after closing
+typedef struct {
+    uint32_t* img;                            // heap-owned w*h copy
+    int       cap;                            // allocated pixels
+    int       x, y, w, h;                     // resting place
+    float     ox;                             // horizontal scale origin
+    uint64_t  key;                            // which panel this is
+    double    t0;                             // animation start
+    float     a, ty, s;                       // transform last drawn
+    float     a0, ty0, s0;                    // transform when closing began
+    bool      live, settled;
+} UiMenuPanel;
 
 // full state of the menu bar
 struct UiMenuBar {
@@ -45,6 +67,12 @@ struct UiMenuBar {
     int         overflow_w;                   // chip width
     bool        overflow_visible;             // true when at least one top menu is collapsed
     int         first_visible;                // number of top menus rendered inline
+
+    UiTween     chip_hot[CHIP_SLOTS];         // label highlight strength
+    UiTween     chip_press[CHIP_SLOTS];       // label press dip
+    int         held;                         // label under a held button, or MENU_NONE
+    UiMenuPanel panel[PANEL_SLOTS];           // open panels by depth
+    UiMenuPanel ghost[PANEL_SLOTS];           // panels on their way out
 };
 
 // replace the context's menu bar with a new one built from descr
@@ -57,6 +85,7 @@ void ui_menubar_set(UiContext* ctx, Value descr) {
     if (!mb) return;                                            // oom: leave the context empty
     mb->open_menu  = -1;                                        // no dropdown expanded
     mb->hover_menu = -1;                                        // nothing hovered
+    mb->held       = MENU_NONE;                                 // nothing pressed
     menu_path_reset(&mb->path, 0);
 
     int n = t->array_part ? t->array_count : 0;
@@ -142,6 +171,10 @@ void ui_menubar_free(UiContext* ctx) {
     if (!mb) return;                                            // nothing to free
     for (int i = 0; i < mb->menu_count; i++) menutop_free(&mb->menus[i]);
     free(mb->menus);
+    for (int i = 0; i < PANEL_SLOTS; i++) {
+        free(mb->panel[i].img);
+        free(mb->ghost[i].img);
+    }
 
     menu_items_free(mb->overflow_items, mb->menu_count);        // borrowed submenus are safe
 
@@ -329,6 +362,176 @@ static int measure_overflow_panel(UiContext* ctx, UiMenuBar* mb,
     return h;
 }
 
+// ease every label toward what the pointer is asking for
+void ui_menubar_tick(UiContext* ctx, double now) {
+    UiMenuBar* mb = ctx->menubar;
+    if (!mb) return;
+    bool moved = false;
+    for (int c = 0; c < CHIP_SLOTS; c++) {
+        int i = (c == CHIP_SLOTS - 1) ? MENU_OVERFLOW : c;
+        bool hover = mb->hover_menu == i;
+        moved |= ui_tween_step(&mb->chip_hot[c], hover || mb->open_menu == i,
+                               CHIP_FADE_SEC, now);
+        moved |= ui_tween_step(&mb->chip_press[c], mb->held == i,
+                               CHIP_PRESS_SEC, now);
+    }
+    if (moved || ui_menubar_animating(ctx)) {
+        ctx->redraw_needed = true;
+        ctx->full_repaint  = true;
+    }
+}
+
+bool ui_menubar_animating(UiContext* ctx) {
+    UiMenuBar* mb = ctx->menubar;
+    if (!mb) return false;
+    for (int c = 0; c < CHIP_SLOTS; c++)
+        if (mb->chip_hot[c].v != mb->chip_hot[c].to ||
+            mb->chip_press[c].v != mb->chip_press[c].to) return true;
+    for (int i = 0; i < PANEL_SLOTS; i++)
+        if (mb->ghost[i].live || (mb->panel[i].live && !mb->panel[i].settled))
+            return true;
+    return false;
+}
+
+// open panels also need whole-window frames, including the one that closes them
+bool ui_menubar_busy(UiContext* ctx) {
+    UiMenuBar* mb = ctx->menubar;
+    if (!mb) return false;
+    for (int i = 0; i < PANEL_SLOTS; i++)
+        if (mb->panel[i].live) return true;
+    return ui_menubar_animating(ctx);
+}
+
+// label highlight: fades in and out, dips while pressed
+static void draw_chip(UiMenuBar* mb, int slot, int x, int w) {
+    float hot = mb->chip_hot[slot].v;
+    float s = 1.0f - 0.10f * mb->chip_press[slot].v;
+    ui_layer_draw(NULL, UI_C_MENU_HOVER_BG, x + 1, 5, w - 2, UI_TITLEBAR_H - 10,
+                  UI_MENU_ITEM_RADIUS, x + w * 0.5f, UI_TITLEBAR_H * 0.5f, s, 0.0f, hot);
+}
+
+// send a panel out: it keeps its pixels and moves to a ghost slot
+static void panel_close(UiMenuBar* mb, int depth, double now) {
+    UiMenuPanel* p = &mb->panel[depth];
+    if (!p->live) return;
+    UiMenuPanel* g = &mb->ghost[0];
+    for (int i = 0; i < PANEL_SLOTS; i++) {          // free slot, else the oldest
+        if (!mb->ghost[i].live) { g = &mb->ghost[i]; break; }
+        if (mb->ghost[i].t0 < g->t0) g = &mb->ghost[i];
+    }
+    UiMenuPanel spare = *g;
+    *g = *p;                                         // swap buffers, no copy
+    *p = spare;
+    p->live = false;
+    g->t0 = now;
+    g->a0 = g->a; g->ty0 = g->ty; g->s0 = g->s;
+}
+
+static void draw_ghosts(UiContext* ctx, UiMenuBar* mb, double now) {
+    for (int i = 0; i < PANEL_SLOTS; i++) {
+        UiMenuPanel* g = &mb->ghost[i];
+        if (!g->live) continue;
+        float t = (float)((now - g->t0) / POP_OUT_SEC);
+        if (t >= 1.0f || g->x + g->w > ctx->win_w || g->y + g->h > ctx->win_h) {
+            g->live = false;                         // done, or stale after resize
+            continue;
+        }
+        float e = t * t;                             // ease-in
+        ui_layer_draw(g->img, 0, g->x, g->y, g->w, g->h, UI_MENU_DROP_RADIUS,
+                      g->ox, (float)g->y, g->s0 + (0.97f - g->s0) * e,
+                      g->ty0 + (-6.0f - g->ty0) * e, g->a0 * (1.0f - e));
+    }
+}
+
+// paint one open panel, popping it in if it is new
+static void draw_panel(UiContext* ctx, UiMenuBar* mb, int depth, uint64_t key,
+                       UiMenuItem* items, int count, int x, int y, int w, int h,
+                       bool leftward, int hover, int next_open) {
+    double now = apex_ui_monotonic_seconds();
+    UiMenuPanel* p = &mb->panel[depth];
+    if (p->live && p->key != key) panel_close(mb, depth, now);
+    if (w <= 0 || h <= 0) return;
+    if (w * h > p->cap) {
+        uint32_t* img = (uint32_t*)realloc(p->img, (size_t)w * (size_t)h * 4);
+        if (!img) {                                  // oom: draw without motion
+            menu_draw_dropdown_panel(ctx, items, count, x, y, w, h, hover, next_open);
+            return;
+        }
+        p->img = img;
+        p->cap = w * h;
+    }
+    if (!p->live) { p->live = true; p->settled = false; p->t0 = now; p->key = key; }
+    p->x = x; p->y = y; p->w = w; p->h = h;
+    p->ox = (float)(leftward ? x + w : x);
+
+    ui_painter_target_begin(p->img, w, h);
+    ui_painter_fill_rect(0, 0, w, h, UI_C_MENU_DROP_BG);
+    menu_draw_dropdown_panel(ctx, items, count, 0, 0, w, h, hover, next_open);
+    ui_painter_target_end();
+
+    float t = (float)((now - p->t0) / POP_IN_SEC);
+    float e = ui_ease_out(t);
+    p->a = e; p->ty = -10.0f * (1.0f - e); p->s = 0.95f + 0.05f * e;
+    if (t >= 1.0f) {                                 // at rest: paint natively
+        p->settled = true;
+        menu_draw_dropdown_panel(ctx, items, count, x, y, w, h, hover, next_open);
+    } else {
+        ui_layer_draw(p->img, 0, x, y, w, h, UI_MENU_DROP_RADIUS,
+                      p->ox, (float)y, p->s, p->ty, p->a);
+    }
+}
+
+// the open dropdown and its submenu chain
+static void draw_menus(UiContext* ctx, UiMenuBar* mb) {
+    UiMenuItem* items = NULL;
+    int count = 0, x = 0, y = 0, w = 0, h = 0, depth = 0;
+
+    if (mb->open_menu == MENU_OVERFLOW && mb->overflow_visible) {
+        h = measure_overflow_panel(ctx, mb, &x, &y, &w);
+        items = mb->overflow_items + mb->first_visible;
+        count = mb->menu_count - mb->first_visible;
+    } else if (mb->open_menu >= 0 && mb->open_menu < mb->menu_count) {
+        h = measure_dropdown(ctx, mb, mb->open_menu, &x, &y, &w);
+        items = mb->menus[mb->open_menu].items;
+        count = mb->menus[mb->open_menu].item_count;
+    }
+
+    // close what is no longer open before painting, so ghosts stay underneath
+    double now = apex_ui_monotonic_seconds();
+    uint64_t key = (uint64_t)(mb->open_menu + 3);
+    uint64_t k = key;
+    UiMenuItem* it = items;
+    int n = count, keep = 0;
+    while (it && keep < PANEL_SLOTS) {
+        if (mb->panel[keep].live && mb->panel[keep].key != k) break;
+        int next = (keep < mb->path.len) ? mb->path.idx[keep] : -1;
+        keep++;
+        if (next < 0 || next >= n || it[next].submenu_count <= 0) break;
+        k = k * 131 + (uint64_t)(next + 1);
+        n = it[next].submenu_count;
+        it = it[next].submenu;
+    }
+    for (int i = keep; i < PANEL_SLOTS; i++) panel_close(mb, i, now);
+    draw_ghosts(ctx, mb, now);
+
+    bool leftward = false;
+    while (items && depth < PANEL_SLOTS) {
+        int hover = menu_find_hover_item(ctx, items, count, x, y, w, h,
+                                         ctx->input.x, ctx->input.y);
+        int next = (depth < mb->path.len) ? mb->path.idx[depth] : -1;
+        draw_panel(ctx, mb, depth, key, items, count, x, y, w, h, leftward, hover, next);
+        if (next < 0 || next >= count || items[next].submenu_count <= 0) break;
+        int sx, sy, sw;
+        int sh = menu_measure_submenu(ctx, items, next, x, y, w, &sx, &sy, &sw);
+        leftward = sx < x;
+        key = key * 131 + (uint64_t)(next + 1);
+        count = items[next].submenu_count;
+        items = items[next].submenu;
+        x = sx; y = sy; w = sw; h = sh;
+        depth++;
+    }
+}
+
 // paint the menu bar inside the titlebar and any open dropdowns below it
 void ui_menubar_render(UiContext* ctx) {
     UiMenuBar* mb = ctx->menubar;
@@ -340,10 +543,7 @@ void ui_menubar_render(UiContext* ctx) {
     for (int i = 0; i < mb->first_visible; i++) {               // only labels that fit
         int x = mb->mx + mb->menu_x[i];
         int w = mb->menu_w[i];
-        bool hot = (i == mb->hover_menu) || (i == mb->open_menu);
-        if (hot)
-            ui_painter_fill_round(x + 1, 5, w - 2, UI_TITLEBAR_H - 10,
-                                  UI_MENU_ITEM_RADIUS, UI_C_MENU_HOVER_BG);
+        draw_chip(mb, i, x, w);
 
         const char* lbl = mb->menus[i].label ? mb->menus[i].label : "";
         int lw = menu_label_width(ctx, lbl);
@@ -356,11 +556,7 @@ void ui_menubar_render(UiContext* ctx) {
     if (mb->overflow_visible) {                                 // the "..." chip
         int x = mb->mx + mb->overflow_x;
         int w = mb->overflow_w;
-        bool hot = (mb->hover_menu == MENU_OVERFLOW) ||
-                   (mb->open_menu  == MENU_OVERFLOW);
-        if (hot)
-            ui_painter_fill_round(x + 1, 5, w - 2, UI_TITLEBAR_H - 10,
-                                  UI_MENU_ITEM_RADIUS, UI_C_MENU_HOVER_BG);
+        draw_chip(mb, CHIP_SLOTS - 1, x, w);
         const char* lbl = "...";
         int lw = menu_label_width(ctx, lbl);
         float tx   = x + (w - lw) * 0.5f;
@@ -368,39 +564,7 @@ void ui_menubar_render(UiContext* ctx) {
         ui_draw_text_at(ctx, tx, base, lbl, 3, UI_FS_BODY, UI_C_MENUBAR_FG);
     }
 
-    if (mb->open_menu == MENU_OVERFLOW && mb->overflow_visible) {
-        int dx, dy, dw;
-        int dh = measure_overflow_panel(ctx, mb, &dx, &dy, &dw);
-        UiMenuItem* items = mb->overflow_items + mb->first_visible;
-        int count = mb->menu_count - mb->first_visible;
-        int hover = menu_find_hover_item(ctx, items, count, dx, dy, dw, dh,
-                                         ctx->input.x, ctx->input.y);
-        int next_open = (mb->path.len > 0) ? mb->path.idx[0] : -1;
-
-        menu_draw_dropdown_panel(ctx, items, count, dx, dy, dw, dh, hover, next_open);
-
-        if (next_open >= 0 && next_open < count && items[next_open].submenu_count > 0)
-            menu_draw_submenu_chain(ctx, &mb->path, 1, items, next_open,
-                                    dx, dy, dw, ctx->input.x, ctx->input.y);
-        return;
-    }
-
-    if (mb->open_menu < 0 || mb->open_menu >= mb->menu_count) return;
-    int mi = mb->open_menu;
-    int dx, dy, dw;
-    int dh = measure_dropdown(ctx, mb, mi, &dx, &dy, &dw);
-
-    int hover     = menu_find_hover_item(ctx, mb->menus[mi].items, mb->menus[mi].item_count,
-                                         dx, dy, dw, dh, ctx->input.x, ctx->input.y);
-    int next_open = (mb->path.len > 0) ? mb->path.idx[0] : -1;
-
-    menu_draw_dropdown_panel(ctx, mb->menus[mi].items, mb->menus[mi].item_count,
-                             dx, dy, dw, dh, hover, next_open);
-
-    if (next_open >= 0 && next_open < mb->menus[mi].item_count &&
-        mb->menus[mi].items[next_open].submenu_count > 0)
-        menu_draw_submenu_chain(ctx, &mb->path, 1, mb->menus[mi].items, next_open,
-                                dx, dy, dw, ctx->input.x, ctx->input.y);
+    draw_menus(ctx, mb);
 }
 
 // damages the rects of the top-bar labels whose highlight moved
@@ -499,6 +663,7 @@ bool ui_menubar_handle_mousedown(UiContext* ctx, int x, int y) {
             if (x >= ox && x < ox + mb->overflow_w) h = MENU_OVERFLOW;
         }
         if (h != MENU_NONE) {                                   // toggle the clicked target
+            mb->held = h;
             mb->open_menu = (mb->open_menu == h) ? MENU_NONE : h;
             menu_path_reset(&mb->path, 0);
             ctx->redraw_needed = true;
@@ -577,6 +742,13 @@ bool ui_menubar_handle_mousedown(UiContext* ctx, int x, int y) {
         ctx->full_repaint  = true;
     }
     return false;                                               // do not consume
+}
+
+// the button came up: let a dipped label spring back
+void ui_menubar_handle_mouseup(UiContext* ctx) {
+    if (!ctx->menubar || ctx->menubar->held == MENU_NONE) return;
+    ctx->menubar->held = MENU_NONE;
+    ctx->redraw_needed = true;
 }
 
 // handle escape while a dropdown is open

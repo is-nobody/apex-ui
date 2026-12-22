@@ -3,6 +3,7 @@
 // https://github.com/is-nobody/apex-ui
 // MIT license
 
+#include <stdlib.h>
 #include "ui_render.h"
 #include "ui_text.h"
 #include "ui_widgets.h"
@@ -37,14 +38,75 @@ static void draw_wrapped(UiContext* ctx, Widget* w, int x, int y, int width, uin
     }
 }
 
+// paints a button body and label into the given rect
+static void draw_button(UiContext* ctx, Widget* w, int x, int y, int ww, int hh, float scale) {
+        uint32_t bg = UI_C_ACCENT;                // default button background
+    if (w->disabled) bg = UI_C_DIS_BG;        // greyed when disabled
+    else if (w->pressed) bg = UI_C_ACCENT_A;  // brighter while pressed
+    else if (w->hovered) bg = UI_C_ACCENT_H;  // slightly brighter on hover
+    ui_painter_fill_round(x, y, ww, hh, UI_RADIUS, bg);
+    ui_painter_stroke_round(x, y, ww, hh, UI_RADIUS, UI_C_BORDER_S);
+    uint32_t tc = w->disabled ? UI_C_DIS_FG : UI_C_ACCENT_T;
+    float fs = UI_FS_BODY * scale;
+    float tw = 0;
+    int icon_sz = 0;
+    if (w->icon_id >= 0) {                    // optional leading glyph
+        icon_sz = (int)(w->icon_size > 0 ? w->icon_size
+                                       : UI_ICON_DEFAULT_SIZE);
+        if (icon_sz > hh - 6) icon_sz = hh - 6;
+        if (icon_sz < 8)      icon_sz = 8;
+        icon_sz = (int)lroundf(icon_sz * scale);
+        if (w->text.len > 0 && ctx->font)
+            tw = ui_text_measure_cached(ctx, w->text.ptr, w->text.len, fs);
+    } else if (ctx->font) {
+        tw = ui_text_measure_cached(ctx, w->text.ptr, w->text.len, fs);
+    }
+    float content_w = tw + (icon_sz ? icon_sz + 6 : 0);
+    float cx = x + (ww - content_w) * 0.5f;   // center the whole content run
+    if (icon_sz) {                            // glyph left of the label
+        int iy = y + (hh - icon_sz) / 2;
+        uint32_t ic = w->disabled ? UI_C_DIS_FG : UI_C_ACCENT_T;
+        ui_icon_blit(w->icon_id, (int)cx, iy, icon_sz, ic);
+        cx += icon_sz + 6;
+    }
+    float base = y + (hh + fs * 0.7f) * 0.5f;  // vertically center the cap height
+    ui_draw_text_at(ctx, cx, base, w->text.ptr, w->text.len, fs, tc);
+}
+
+// scales the button about its centre: resampled while moving (smooth, subpixel),
+// drawn natively once settled (crisp text)
+static void draw_button_scaled(UiContext* ctx, Widget* w, int x, int y, int ww, int hh) {
+    UiTween* t = &ui_state_get(ctx, w->id)->btn;
+    float reach = ww > UI_BTN_REF_W ? UI_BTN_REF_W / ww : 1.0f;
+    float s = 1.0f + t->v * reach * (t->v > 0 ? UI_BTN_HOVER_SCALE : UI_BTN_PRESS_SCALE);
+
+    if (t->v != t->to && ww > 0 && hh > 0) {
+        uint32_t* img = (uint32_t*)malloc((size_t)ww * (size_t)hh * 4);
+        if (img) {
+            ui_painter_target_begin(img, ww, hh);
+            ui_painter_fill_rect(0, 0, ww, hh, UI_C_BG);
+            draw_button(ctx, w, 0, 0, ww, hh, 1.0f);
+            ui_painter_target_end();
+            ui_layer_draw(img, 0, x, y, ww, hh, UI_RADIUS,
+                          x + ww * 0.5f, y + hh * 0.5f, s, 0.0f, 1.0f);
+            free(img);
+            return;
+        }
+    }
+    int gx = (int)lroundf(ww * (s - 1.0f) * 0.5f);
+    int gy = (int)lroundf(hh * (s - 1.0f) * 0.5f);
+    draw_button(ctx, w, x - gx, y - gy, ww + 2 * gx, hh + 2 * gy, s);
+}
+
 // recursively draws a widget and all of its visible children
 static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
     if (!w || !w->visible) return;      // nothing to draw
 
     // fast reject
     if (d) {
-        if (w->bbox_x1 <= d->x || w->bbox_x0 >= d->x + d->w ||
-            w->bbox_y1 <= d->y || w->bbox_y0 >= d->y + d->h)
+        // widened by the button growth so a scaled button is never culled
+        if (w->bbox_x1 + UI_BTN_GROW_X <= d->x || w->bbox_x0 - UI_BTN_GROW_X >= d->x + d->w ||
+            w->bbox_y1 + UI_BTN_GROW_Y <= d->y || w->bbox_y0 - UI_BTN_GROW_Y >= d->y + d->h)
             return;
     }
 
@@ -57,8 +119,10 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
     if (d) {
         int wx1 = x + ww;
         int wy1 = y + hh;
-        if (wx1 <= d->x || x >= d->x + d->w ||
-            wy1 <= d->y || y >= d->y + d->h) {
+        int gx = w->kind == WK_BUTTON ? UI_BTN_GROW_X : 0;
+        int gy = w->kind == WK_BUTTON ? UI_BTN_GROW_Y : 0;
+        if (wx1 + gx <= d->x || x - gx >= d->x + d->w ||
+            wy1 + gy <= d->y || y - gy >= d->y + d->h) {
             draw_self = false;
         }
     }
@@ -93,36 +157,7 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
                 draw_wrapped(ctx, w, x, y, ww, UI_C_FG);  // heading text uses a larger size
                 break;
             case WK_BUTTON: {
-                uint32_t bg = UI_C_ACCENT;                // default button background
-                if (w->disabled) bg = UI_C_DIS_BG;        // greyed when disabled
-                else if (w->pressed) bg = UI_C_ACCENT_A;  // brighter while pressed
-                else if (w->hovered) bg = UI_C_ACCENT_H;  // slightly brighter on hover
-                ui_painter_fill_round(x, y, ww, hh, UI_RADIUS, bg);
-                ui_painter_stroke_round(x, y, ww, hh, UI_RADIUS, UI_C_BORDER_S);
-                uint32_t tc = w->disabled ? UI_C_DIS_FG : UI_C_ACCENT_T;
-                float fs = UI_FS_BODY;
-                float tw = 0;
-                int icon_sz = 0;
-                if (w->icon_id >= 0) {                    // optional leading glyph
-                    icon_sz = (int)(w->icon_size > 0 ? w->icon_size
-                                                   : UI_ICON_DEFAULT_SIZE);
-                    if (icon_sz > hh - 6) icon_sz = hh - 6;
-                    if (icon_sz < 8)      icon_sz = 8;
-                    if (w->text.len > 0 && ctx->font)
-                        tw = ui_text_measure_cached(ctx, w->text.ptr, w->text.len, fs);
-                } else if (ctx->font) {
-                    tw = ui_text_measure_cached(ctx, w->text.ptr, w->text.len, fs);
-                }
-                float content_w = tw + (icon_sz ? icon_sz + 6 : 0);
-                float cx = x + (ww - content_w) * 0.5f;   // center the whole content run
-                if (icon_sz) {                            // glyph left of the label
-                    int iy = y + (hh - icon_sz) / 2;
-                    uint32_t ic = w->disabled ? UI_C_DIS_FG : UI_C_ACCENT_T;
-                    ui_icon_blit(w->icon_id, (int)cx, iy, icon_sz, ic);
-                    cx += icon_sz + 6;
-                }
-                float base = y + (hh + fs * 0.7f) * 0.5f;  // vertically center the cap height
-                ui_draw_text_at(ctx, cx, base, w->text.ptr, w->text.len, fs, tc);
+                draw_button_scaled(ctx, w, x, y, ww, hh);
                 break;
             }
             case WK_CHECKBOX: {
@@ -793,7 +828,7 @@ void ui_render_frame_damage(UiContext* ctx, const DamageRect* rects, int n) {
         ui_render_frame(ctx);
         return;
     }
-    if (ui_menubar_has_open(ctx)) {                             // open dropdown overlays the tree
+    if (ui_menubar_has_open(ctx) || ui_menubar_busy(ctx)) {     // dropdown open or animating
         ui_render_frame(ctx);
         return;
     }

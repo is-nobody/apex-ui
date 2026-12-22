@@ -153,7 +153,9 @@ bool ui_animating_main(UiContext* ctx) {
         WidgetState* s = &ctx->state.entries[i];
         if (s->scroll_y != s->scroll_target) return true;  // still scrolling
         if (s->tab_anim_init) return true;                 // tab strip easing
+        if (s->btn.v != s->btn.to) return true;            // button scaling
     }
+    if (ui_menubar_animating(ctx)) return true;            // menu pop-in / pop-out
     return false;                                          // nothing main repaints
 }
 
@@ -264,6 +266,28 @@ void ui_tick(UiContext* ctx, double dt) {
     if (moved) {
         ctx->geometry_dirty = true;                      // scroll containers moved
         ctx->redraw_needed  = true;                      // schedule a repaint
+    }
+
+    // button scale: quick dip on press, softer rise on hover and release
+    {
+        double now = apex_ui_monotonic_seconds();
+        for (int i = 0; i < ctx->pool_used; i++) {
+            Widget* w = &ctx->pool[i];
+            if (w->kind != WK_BUTTON) continue;
+            WidgetState* s = ui_state_get(ctx, w->id);
+            float to = w->disabled ? 0.0f : w->pressed ? -1.0f : w->hovered ? 1.0f : 0.0f;
+            float dur = to < 0.0f ? 0.10f : s->btn.to < 0.0f ? 0.28f : 0.20f;
+            if (to == s->btn.to) dur = s->btn.dur;
+            if (!ui_tween_step(&s->btn, to, dur, now)) continue;
+            // the grown body reaches past the layout rect: damage that margin too
+            ui_overlay_damage_add(ctx,
+                (int)floorf(w->x + 0.5f) - UI_BTN_GROW_X,
+                (int)floorf(w->y + 0.5f) - UI_BTN_GROW_Y,
+                (int)floorf(w->w + 0.5f) + 2 * UI_BTN_GROW_X,
+                (int)floorf(w->h + 0.5f) + 2 * UI_BTN_GROW_Y);
+            ctx->redraw_needed = true;
+        }
+        ui_menubar_tick(ctx, now);
     }
 
     // caret blink: only the focused widget has a phase

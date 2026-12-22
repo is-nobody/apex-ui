@@ -62,7 +62,7 @@ static bool motion_blit_blocked(UiContext* ctx,
     if (ctx->dialog.active) return true;                             // dialog paints above everything
     if (ctx->context_menu.active) return true;
     if (ctx->tooltip_shown_id) return true;
-    if (ui_menubar_has_open(ctx)) return true;
+    if (ui_menubar_has_open(ctx) || ui_menubar_busy(ctx)) return true;
 
     // a widget inside a scrolling container is clipped to the viewport
     for (int i = 0; i < ctx->pool_used; i++) {

@@ -6,6 +6,8 @@
 #ifndef UI_INTERNAL_H
 #define UI_INTERNAL_H
 
+#include "ui_layer.h"   // UiTween
+
 #include "apex_ui_value.h"
 #include "ui_theme.h"
 #include <stdint.h>
@@ -180,6 +182,13 @@ typedef struct {
     int   cursor_after;  // caret position after the edit
 } DiffEntry;
 
+// wk_button hover/press scale animation
+#define UI_BTN_HOVER_SCALE 0.04f   // grow on hover (buttons up to UI_BTN_REF_W)
+#define UI_BTN_PRESS_SCALE 0.05f   // shrink while pressed
+#define UI_BTN_REF_W       200.0f  // wider buttons scale less, to move as many pixels
+#define UI_BTN_GROW_X      6       // damage margin around the layout rect, px
+#define UI_BTN_GROW_Y      4
+
 typedef struct {
     uint64_t id;                // widget identity this state belongs to
     bool     hovered, pressed;  // persistent interaction flags
@@ -197,6 +206,7 @@ typedef struct {
     double   blink_phase;       // cursor blink animation phase
     double   tooltip_hover_start;// wall-clock when hovering started, 0 = idle
     bool     drop_open;         // dropdown expanded state persisted across frames
+    UiTween  btn;               // wk_button phase: -1 pressed, 0 rest, 1 hovered
     bool     collapsed;         // dock panel collapsed state
 
     // owned text buffer for wk_input widgets
@@ -795,6 +805,11 @@ void ui_painter_blit_cov(int x, int y, int w, int h,
 // push a scissor rectangle
 void ui_painter_push_clip(int x, int y, int w, int h);
 
+// offscreen layers for scaled compositing
+void ui_painter_target_begin(uint32_t* p, int w, int h);
+void ui_painter_target_end(void);
+void ui_painter_surface(uint32_t** p, int* stride, int* x0, int* y0, int* x1, int* y1);
+
 // pop the most recent scissor
 void ui_painter_pop_clip(void);
 
@@ -853,6 +868,12 @@ bool ui_menubar_handle_mousedown(UiContext* ctx, int x, int y);
 
 // escape pressed: returns true when a dropdown was closed
 bool ui_menubar_handle_escape(UiContext* ctx);
+void ui_menubar_handle_mouseup(UiContext* ctx);
+
+// menu bar animations: advance, "needs more frames", "needs whole-window frames"
+void ui_menubar_tick(UiContext* ctx, double now);
+bool ui_menubar_animating(UiContext* ctx);
+bool ui_menubar_busy(UiContext* ctx);
 
 // opens a context menu from a descriptor at (px, py)
 void ui_context_menu_set(UiContext* ctx, Value items_descr, int px, int py);
