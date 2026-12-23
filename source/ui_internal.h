@@ -189,6 +189,11 @@ typedef struct {
 #define UI_BTN_GROW_X      6       // damage margin around the layout rect, px
 #define UI_BTN_GROW_Y      4
 
+// wk_checkbox shares the button's motion, applied to the box only
+#define UI_CB_HOVER_SCALE  0.06f   // about half a pixel per side at 16px
+#define UI_CB_PRESS_SCALE  0.08f
+#define UI_CB_GROW         2       // damage margin around the box, px
+
 typedef struct {
     uint64_t id;                // widget identity this state belongs to
     bool     hovered, pressed;  // persistent interaction flags
@@ -206,7 +211,7 @@ typedef struct {
     double   blink_phase;       // cursor blink animation phase
     double   tooltip_hover_start;// wall-clock when hovering started, 0 = idle
     bool     drop_open;         // dropdown expanded state persisted across frames
-    UiTween  btn;               // wk_button phase: -1 pressed, 0 rest, 1 hovered
+    UiTween  btn;               // button/checkbox phase: -1 pressed, 0 rest, 1 hovered
     bool     collapsed;         // dock panel collapsed state
 
     // owned text buffer for wk_input widgets

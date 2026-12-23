@@ -98,6 +98,38 @@ static void draw_button_scaled(UiContext* ctx, Widget* w, int x, int y, int ww, 
     draw_button(ctx, w, x - gx, y - gy, ww + 2 * gx, hh + 2 * gy, s);
 }
 
+// paints the checkbox box, with its checkmark when checked, at (bx, by)
+static void draw_checkbox_box(Widget* w, int bx, int by, uint32_t fill) {
+    int sz = UI_CB_SIZE;
+    ui_painter_fill_round(bx, by, sz, sz, UI_RADIUS_SM, fill);
+    ui_painter_stroke_round(bx, by, sz, sz, UI_RADIUS_SM,
+                            w->checked ? UI_C_BORDER_S : UI_C_BORDER);
+    // blit a precomputed 12x8 coverage blob
+    if (w->checked) blit_checkmark_shared(bx + 2, by + 4, UI_C_ACCENT_T);
+}
+
+// scales the box about its centre. Unlike the button it stays resampled while
+// held at a scale: the checkmark is a fixed bitmap and would snap back otherwise
+static void draw_checkbox_scaled(UiContext* ctx, Widget* w, int bx, int by) {
+    UiTween* t = &ui_state_get(ctx, w->id)->btn;
+    uint32_t fill = w->checked ? (w->hovered ? UI_C_ACCENT_H : UI_C_ACCENT)
+                               : (w->hovered ? UI_C_PANEL_ALT : UI_C_INPUT_BG);
+    if (t->v == 0.0f) {                                  // at rest: paint natively
+        draw_checkbox_box(w, bx, by, fill);
+        return;
+    }
+
+    float s = 1.0f + t->v * (t->v > 0 ? UI_CB_HOVER_SCALE : UI_CB_PRESS_SCALE);
+    uint32_t img[UI_CB_SIZE * UI_CB_SIZE];
+    ui_painter_target_begin(img, UI_CB_SIZE, UI_CB_SIZE);
+    // corners take the box colour, so no fringe shows on any parent background
+    ui_painter_fill_rect(0, 0, UI_CB_SIZE, UI_CB_SIZE, fill);
+    draw_checkbox_box(w, 0, 0, fill);
+    ui_painter_target_end();
+    ui_layer_draw(img, 0, bx, by, UI_CB_SIZE, UI_CB_SIZE, UI_RADIUS_SM,
+                  bx + UI_CB_SIZE * 0.5f, by + UI_CB_SIZE * 0.5f, s, 0.0f, 1.0f);
+}
+
 // recursively draws a widget and all of its visible children
 static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
     if (!w || !w->visible) return;      // nothing to draw
@@ -119,8 +151,10 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
     if (d) {
         int wx1 = x + ww;
         int wy1 = y + hh;
-        int gx = w->kind == WK_BUTTON ? UI_BTN_GROW_X : 0;
-        int gy = w->kind == WK_BUTTON ? UI_BTN_GROW_Y : 0;
+        int gx = w->kind == WK_BUTTON ? UI_BTN_GROW_X
+               : w->kind == WK_CHECKBOX ? UI_CB_GROW : 0;
+        int gy = w->kind == WK_BUTTON ? UI_BTN_GROW_Y
+               : w->kind == WK_CHECKBOX ? UI_CB_GROW : 0;
         if (wx1 + gx <= d->x || x - gx >= d->x + d->w ||
             wy1 + gy <= d->y || y - gy >= d->y + d->h) {
             draw_self = false;
@@ -164,18 +198,7 @@ static void draw_widget(UiContext* ctx, Widget* w, const DamageRect* d) {
                 int sz = UI_CB_SIZE;                        // box side length
                 int bx = x, by = y + (hh - sz)/2;           // vertically centered box
 
-                if (w->checked) {                           // checked state: accent fill plus checkmark
-                    uint32_t fill = w->hovered ? UI_C_ACCENT_H : UI_C_ACCENT;
-                    ui_painter_fill_round(bx, by, sz, sz, UI_RADIUS_SM, fill);
-                    ui_painter_stroke_round(bx, by, sz, sz, UI_RADIUS_SM, UI_C_BORDER_S);
-
-                    // blit a precomputed 12x8 coverage blob
-                    blit_checkmark_shared(bx + 2, by + 4, UI_C_ACCENT_T);
-                } else {                                    // unchecked: empty box
-                    uint32_t fill = w->hovered ? UI_C_PANEL_ALT : UI_C_INPUT_BG;
-                    ui_painter_fill_round(bx, by, sz, sz, UI_RADIUS_SM, fill);
-                    ui_painter_stroke_round(bx, by, sz, sz, UI_RADIUS_SM, UI_C_BORDER);
-                }
+                draw_checkbox_scaled(ctx, w, bx, by);
 
                 float fs = UI_FS_BODY;
                 // center the label on the widget instead of pinning it to the bottom
