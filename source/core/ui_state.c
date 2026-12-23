@@ -156,6 +156,14 @@ bool ui_animating_main(UiContext* ctx) {
         if (s->btn.v != s->btn.to) return true;            // button/checkbox scaling
     }
     if (ui_menubar_animating(ctx)) return true;            // menu pop-in / pop-out
+    // Notification popups are separate native windows, but their animation
+    // ticks are driven by apex_ui_pump. Keep the display-clock pacing armed
+    // while any notification is moving instead of falling back to idle polling.
+    for (int i = 0; i < ctx->notif_count; i++) {
+        UiNotification* n = ctx->notifs[i];
+        if (n->closing && n->anim_t > 0.0) return true;     // sliding out
+        if (!n->closing && n->anim_t < 1.0) return true;    // sliding in
+    }
     return false;                                          // nothing main repaints
 }
 
