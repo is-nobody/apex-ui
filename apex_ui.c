@@ -631,7 +631,8 @@ void ui_nodes_release_all(UiContext* c) {
 // converts widget options into an opts table value; none when nothing is set
 static Value opts_to_table(ApexUIOpts o) {
     bool any = o.id || o.css_class || o.size_name ||
-               o.width != 0.0 || o.height != 0.0 || o.disabled || o.checked;
+               o.width != 0.0 || o.height != 0.0 || o.size != 0.0 ||
+               o.disabled || o.checked;
     if (!any) return MAKE_NONE();
     Table* t = uival_table_create(8);
     if (!t) return MAKE_NONE();

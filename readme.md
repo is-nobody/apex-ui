@@ -7,7 +7,7 @@
 ---
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Apex Version](https://img.shields.io/badge/Apex_UI-26.11-blue)](https://github.com/is-nobody/apex-lang)
+[![Apex Version](https://img.shields.io/badge/Apex_UI-27.03-blue)](https://github.com/is-nobody/apex-lang)
 ![Available](https://img.shields.io/badge/Available-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-red)
 
 This is the official repository for [Apex UI](https://github.com/is-nobody/apex-ui).
@@ -88,8 +88,8 @@ for the next frame.
 Each of the documents walks through the public C API, the widget descriptor
 format, the event model, and the platform backends.
 
-- **[Apex UI: Getting Started](resources/ui_Getting_Started.md)** — Best for newcomers, with a from-scratch walkthrough of `apex_ui.h`, the value runtime, and a first window.
-- **[Apex UI: Widget Reference](resources/ui_Widgets.md)** — Best as a lookup, covering every widget descriptor, its options, and the events it emits.
+- **[Apex UI Guide for Apex](resources/UI_Guide_Apex.md)** — Best for newcomers, with a from-scratch walkthrough of `apex_ui.h`, the value runtime, and a first window.
+- **[Apex UI Guide for C](resources/UI_Guide_C.md)** — Best as a lookup, covering every widget descriptor, its options, and the events it emits.
 
 ## Getting Help
 See [Issues](https://github.com/is-nobody/apex-ui/issues) for bug reports and feature requests.

@@ -4,7 +4,7 @@
 # MIT license
 
 cmake_minimum_required(VERSION 3.13)
-project(ApexUI VERSION 26.11 LANGUAGES C CXX)
+project(ApexUI VERSION 27.03 LANGUAGES C CXX)
 
 # enables gnu extensions for posix functions and statement expressions
 set(CMAKE_C_STANDARD 11)
