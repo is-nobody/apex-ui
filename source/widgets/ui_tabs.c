@@ -1,6 +1,6 @@
 // source/widgets/ui_tabs.c
 // Tab strip: descriptor flattening, hit testing, click/drag handling, rendering
-// https://github.com/is-nobody/apex-ui
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_widgets.h"

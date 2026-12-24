@@ -1,6 +1,6 @@
 // source/render/ui_render_notif.c
-// Notification popup painter for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Notification popup painter for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_render.h"

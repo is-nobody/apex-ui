@@ -1,6 +1,6 @@
 // source/widgets/ui_menu.h
-// Shared menu-item primitives for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Shared menu-item primitives for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_MENU_H

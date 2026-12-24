@@ -1,6 +1,6 @@
 // source/render/ui_window.h
-// Public window backend declarations for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Public window backend declarations for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_WINDOW_H
@@ -25,7 +25,7 @@ typedef enum {
 typedef struct {
     UiWinEventKind kind;                                 // which kind of event this is
     int x, y, w, h;                                      // pointer position or new size, depending on kind
-    int key;                                             // apex keycode for key events
+    int key;                                             // sinter keycode for key events
     int button;                                          // mouse button number for click events
     int mods;                                            // modifier bitmask for key events
     double scroll_dy;                                    // wheel delta for scroll events

@@ -1,6 +1,6 @@
 // source/interaction/ui_hitgrid.c
-// Uniform-grid hit testing for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Uniform-grid hit testing for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_interaction.h"

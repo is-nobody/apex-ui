@@ -1,6 +1,6 @@
 // source/common/ui_table.c
-// Table helpers for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Table helpers for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_table.h"

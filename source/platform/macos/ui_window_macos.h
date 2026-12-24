@@ -1,6 +1,6 @@
 // source/platform/macos/ui_window_macos.h
-// Internal macOS/Cocoa backend declarations for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Internal macOS/Cocoa backend declarations for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_WINDOW_MACOS_H
@@ -24,10 +24,10 @@ typedef long NSInteger;
 typedef unsigned long NSUInteger;
 
 // NSPoint-shaped helper matching the ABI of the real NSPoint (2 doubles x, y)
-typedef struct { double x, y; } ApexNSPoint;
+typedef struct { double x, y; } SinterNSPoint;
 
 // NSRect-shaped helper matching the ABI of the real NSRect (4 doubles in order x, y, w, h)
-typedef struct { double x, y, w, h; } ApexNSRect;
+typedef struct { double x, y, w, h; } SinterNSRect;
 
 // platform window state for the macos backend
 struct UiWindow {
@@ -35,7 +35,7 @@ struct UiWindow {
     id       ns_window;              // nswindow, subclassed for borderless key windows
     id       ns_view;                // nsview, subclassed and layer-backed
     id       ns_layer;               // calayer backing the view
-    id       ns_delegate;            // apexuiwindowdelegate (windowshouldclose etc.)
+    id       ns_delegate;            // sinteruiwindowdelegate (windowshouldclose etc.)
 
     uint32_t* pixels;                // owned pixel buffer (bgra, non-premultiplied)
     int       w, h;                  // visible window size in pixels
@@ -73,17 +73,17 @@ struct UiWindow {
 // encode a utf-32 codepoint into utf-8; returns bytes written
 int macos_encode_utf8(uint32_t cp, char* out);
 
-// translate a macos virtual keycode into an apex keysym (x11-style)
+// translate a macos virtual keycode into a sinter keysym (x11-style)
 int macos_map_keycode(unsigned short keycode);
 
-// lazily create the apexuiwindow runtime subclass
-Class macos_apex_window_class(void);
+// lazily create the sinteruiwindow runtime subclass
+Class macos_sinter_window_class(void);
 
-// lazily create the apexuiview runtime subclass
-Class macos_apex_view_class(void);
+// lazily create the sinteruiview runtime subclass
+Class macos_sinter_view_class(void);
 
-// lazily create the apexuiwindowdelegate runtime subclass
-Class macos_apex_delegate_class(void);
+// lazily create the sinteruiwindowdelegate runtime subclass
+Class macos_sinter_delegate_class(void);
 
 // initialise the shared nsapplication on first use
 int macos_init_app(void);

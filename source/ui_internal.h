@@ -1,6 +1,6 @@
 // source/ui_internal.h
-// Internal declarations for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Internal declarations for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_INTERNAL_H
@@ -8,7 +8,7 @@
 
 #include "ui_layer.h"   // UiTween
 
-#include "apex_ui_value.h"
+#include "sinter_ui_value.h"
 #include "ui_theme.h"
 #include <stdint.h>
 #include <stdbool.h>
@@ -483,9 +483,9 @@ typedef struct UiNotification {
 } UiNotification;
 
 // declarative-api node handle
-struct ApexUINode {
+struct SinterUINode {
     Value descr;                    // owned descriptor table reference; none once released
-    struct ApexUINode* next_free;   // free-list link while parked for reuse
+    struct SinterUINode* next_free;   // free-list link while parked for reuse
 };
 
 // one block of the per-frame string arena
@@ -517,10 +517,10 @@ typedef struct UiContext {
     Value key_cache[UK_COUNT];  // borrowed interned field names
 
     // declarative-api staging arena
-    struct ApexUINode** node_list;   // array of live node pointers
+    struct SinterUINode** node_list;   // array of live node pointers
     int                 node_count;  // number of live staged nodes
     int                 node_cap;    // allocated capacity of node_list
-    struct ApexUINode*  node_free;   // park of released, reusable nodes
+    struct SinterUINode*  node_free;   // park of released, reusable nodes
 
     // hash-guard for skipping the full tree rebuild when the descriptor tree hasn't changed
     uint64_t last_descr_hash;   // recursive hash of the descriptor tree last built
@@ -678,7 +678,7 @@ bool ui_table_get_bool(UiContext* ctx, Table* t, const char* key, bool def);
 // releases every heap allocation owned by the dialog and resets it
 void dialog_clear(UiDialog* d);
 
-// begin / append / commit pair used by apex_ui.c to fill the dialog
+// begin / append / commit pair used by sinter_ui.c to fill the dialog
 void dialog_begin(UiContext* ctx, const char* key, const char* title, const char* message);
 void dialog_add_field(UiContext* ctx, const char* field_key, const char* label,
                       const char* placeholder, const char* def);
@@ -689,10 +689,10 @@ void dialog_commit(UiContext* ctx);
 void ui_dialog_geom(UiContext* ctx, UiDialogGeom* g);
 
 // creates a new ui context with its own intern table and key cache
-UiContext* apex_ui_context_create(void);
+UiContext* sinter_ui_context_create(void);
 
 // release every ui-owned allocation
-void apex_ui_context_free(UiContext* ctx);
+void sinter_ui_context_free(UiContext* ctx);
 
 // allocate a zeroed widget from the pool
 Widget* ui_widget_alloc(UiContext* ctx);

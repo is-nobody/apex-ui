@@ -1,6 +1,6 @@
 // source/core/ui_widget.c
-// Widget pool, reset, kind names, focus helpers for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Widget pool, reset, kind names, focus helpers for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_core.h"

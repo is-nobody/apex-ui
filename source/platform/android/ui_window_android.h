@@ -1,6 +1,6 @@
 // source/platform/android/ui_window_android.h
-// Internal android backend declarations for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Internal android backend declarations for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_WINDOW_ANDROID_H
@@ -20,7 +20,7 @@
 #include <stdint.h>
 
 // logcat tag + helper for backend diagnostics
-#define APEXUI_LOG(...) __android_log_print(ANDROID_LOG_INFO, "apex-ui", __VA_ARGS__)
+#define SINTERUI_LOG(...) __android_log_print(ANDROID_LOG_INFO, "sinter-ui", __VA_ARGS__)
 
 // process-wide android backend state
 typedef struct {

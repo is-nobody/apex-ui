@@ -1,6 +1,6 @@
 // source/widgets/ui_context_menu.c
-// Context menu lifecycle, rendering and input for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Context menu lifecycle, rendering and input for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_menu.h"
@@ -100,7 +100,7 @@ void ui_context_menu_set(UiContext* ctx, Value items_descr, int px, int py) {
     cm->hover_idx  = -1;
     menu_path_reset(&cm->path, 0);
     cm->anim_t     = 0.0;
-    cm->open_started_at = apex_ui_monotonic_seconds();
+    cm->open_started_at = sinter_ui_monotonic_seconds();
 
     if (ctx->tooltip_shown_id) ui_tooltip_hide(ctx);        // menus sit above tooltips
 

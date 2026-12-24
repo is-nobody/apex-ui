@@ -1,13 +1,13 @@
 // source/platform/macos/ui_window_macos.c
-// Cocoa window core: create/destroy/resize/framebuffer for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Cocoa window core: create/destroy/resize/framebuffer for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef __APPLE__
 
 #include "ui_window_macos.h"
 #include "ui_metrics.h"                       // present stopwatch, no-op in release
-#include "apex_ui_value.h"                    // monotonic clock for the pacing domain
+#include "sinter_ui_value.h"                    // monotonic clock for the pacing domain
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -49,31 +49,31 @@
 #define MSG_bool0(r, s)           ((BOOL    (*)(id, SEL))objc_msgSend)((id)(r), (SEL)(s))
 
 // window initialiser takes the rect as the first argument
-typedef id (*InitWithRectFn)(id, SEL, ApexNSRect, NSInteger, NSInteger, BOOL);
+typedef id (*InitWithRectFn)(id, SEL, SinterNSRect, NSInteger, NSInteger, BOOL);
 
 // dispatch an initWithContentRect:styleMask:backing:defer: call
 #define MSG_init_window(r, s, rect, style, backing, defer) \
-    ((InitWithRectFn)objc_msgSend)((id)(r), (SEL)(s), (ApexNSRect)(rect), \
+    ((InitWithRectFn)objc_msgSend)((id)(r), (SEL)(s), (SinterNSRect)(rect), \
                                     (NSInteger)(style), (NSInteger)(backing), (BOOL)(defer))
 
 // view initialiser takes only the rect
-typedef id (*InitWithFrameFn)(id, SEL, ApexNSRect);
+typedef id (*InitWithFrameFn)(id, SEL, SinterNSRect);
 
 // dispatch an initWithFrame: call on a view
 #define MSG_init_view(r, s, rect) \
-    ((InitWithFrameFn)objc_msgSend)((id)(r), (SEL)(s), (ApexNSRect)(rect))
+    ((InitWithFrameFn)objc_msgSend)((id)(r), (SEL)(s), (SinterNSRect)(rect))
 
 // setter taking an nssize-shaped struct by value
-typedef void (*SetSizeFn)(id, SEL, ApexNSRect);
+typedef void (*SetSizeFn)(id, SEL, SinterNSRect);
 
 // dispatch a setter that takes an nssize struct
-#define MSG_set_size(r, s, sz) ((SetSizeFn)objc_msgSend)((id)(r), (SEL)(s), (ApexNSRect)(sz))
+#define MSG_set_size(r, s, sz) ((SetSizeFn)objc_msgSend)((id)(r), (SEL)(s), (SinterNSRect)(sz))
 
 // setter taking an nspoint-shaped struct by value
-typedef void (*SetPointFn)(id, SEL, ApexNSRect);
+typedef void (*SetPointFn)(id, SEL, SinterNSRect);
 
 // dispatch a setter that takes an nspoint struct
-#define MSG_set_point(r, s, pt) ((SetPointFn)objc_msgSend)((id)(r), (SEL)(s), (ApexNSRect)(pt))
+#define MSG_set_point(r, s, pt) ((SetPointFn)objc_msgSend)((id)(r), (SEL)(s), (SinterNSRect)(pt))
 
 // associated object key for delegate -> uiwindow mapping
 static const char kUiWindowKey;
@@ -100,32 +100,32 @@ static int   g_app_inited   = 0;
 #define NS_WINDOW_LEVEL_FLOATING     3
 
 // a plain borderless nswindow refuses key status unless we say otherwise
-static BOOL apex_win_can_become_key(id self, SEL _cmd) {
+static BOOL sinter_win_can_become_key(id self, SEL _cmd) {
     (void)self; (void)_cmd; return YES;                      // borderless windows must accept keys
 }
 
 // borderless windows also need to opt in to main-window status
-static BOOL apex_win_can_become_main(id self, SEL _cmd) {
+static BOOL sinter_win_can_become_main(id self, SEL _cmd) {
     (void)self; (void)_cmd; return YES;                      // and become the main window
 }
 
 // the layer-backed view wants to be first responder so keys reach us
-static BOOL apex_view_accepts_first(id self, SEL _cmd) {
+static BOOL sinter_view_accepts_first(id self, SEL _cmd) {
     (void)self; (void)_cmd; return YES;                      // view participates in the responder chain
 }
 
 // top-down coordinates to match the rest of the ui library
-static BOOL apex_view_is_flipped(id self, SEL _cmd) {
+static BOOL sinter_view_is_flipped(id self, SEL _cmd) {
     (void)self; (void)_cmd; return YES;                      // match the win32/x11 origin convention
 }
 
 // we handle titlebar dragging ourselves
-static BOOL apex_view_no_drag(id self, SEL _cmd) {
+static BOOL sinter_view_no_drag(id self, SEL _cmd) {
     (void)self; (void)_cmd; return NO;                       // do not drag from a mouse-down
 }
 
 // translate a system close request into a pending close event and refuse the actual close
-static BOOL apex_delegate_should_close(id self, SEL _cmd, id sender) {
+static BOOL sinter_delegate_should_close(id self, SEL _cmd, id sender) {
     (void)_cmd; (void)sender;                                // unused arguments
     UiWindow* w = (UiWindow*)objc_getAssociatedObject(self, &kUiWindowKey);  // retrieve the owning window
     if (w && w->open) {
@@ -137,7 +137,7 @@ static BOOL apex_delegate_should_close(id self, SEL _cmd, id sender) {
 }
 
 // no-op resize notification; resize is detected by polling the frame
-static void apex_delegate_did_resize(id self, SEL _cmd, id notif) {
+static void sinter_delegate_did_resize(id self, SEL _cmd, id notif) {
     (void)self; (void)_cmd; (void)notif;                     // unused arguments
 }
 
@@ -147,43 +147,43 @@ static void macos_setup_classes(void) {
 
     if (!g_win_cls) {
         Class base = objc_getClass("NSWindow");              // nswindow as base class
-        g_win_cls = objc_allocateClassPair(base, "ApexUIWindow", 0);
+        g_win_cls = objc_allocateClassPair(base, "SinterUIWindow", 0);
         class_addMethod(g_win_cls, OBJC_SEL("canBecomeKeyWindow"),
-                        (IMP)apex_win_can_become_key, "B@:");  // enable key status
+                        (IMP)sinter_win_can_become_key, "B@:");  // enable key status
         class_addMethod(g_win_cls, OBJC_SEL("canBecomeMainWindow"),
-                        (IMP)apex_win_can_become_main, "B@:"); // enable main status
+                        (IMP)sinter_win_can_become_main, "B@:"); // enable main status
         objc_registerClassPair(g_win_cls);
     }
     if (!g_view_cls) {
         Class base = objc_getClass("NSView");                // nsview as base class
-        g_view_cls = objc_allocateClassPair(base, "ApexUIView", 0);
+        g_view_cls = objc_allocateClassPair(base, "SinterUIView", 0);
         class_addMethod(g_view_cls, OBJC_SEL("acceptsFirstResponder"),
-                        (IMP)apex_view_accepts_first, "B@:");  // accept keyboard focus
+                        (IMP)sinter_view_accepts_first, "B@:");  // accept keyboard focus
         class_addMethod(g_view_cls, OBJC_SEL("isFlipped"),
-                        (IMP)apex_view_is_flipped, "B@:");     // top-left origin
+                        (IMP)sinter_view_is_flipped, "B@:");     // top-left origin
         class_addMethod(g_view_cls, OBJC_SEL("mouseDownCanMoveWindow"),
-                        (IMP)apex_view_no_drag, "B@:");        // no implicit window drag
+                        (IMP)sinter_view_no_drag, "B@:");        // no implicit window drag
         objc_registerClassPair(g_view_cls);
     }
     if (!g_delegate_cls) {
         Class base = objc_getClass("NSObject");              // nsobject as base class
-        g_delegate_cls = objc_allocateClassPair(base, "ApexUIWindowDelegate", 0);
+        g_delegate_cls = objc_allocateClassPair(base, "SinterUIWindowDelegate", 0);
         class_addMethod(g_delegate_cls, OBJC_SEL("windowShouldClose:"),
-                        (IMP)apex_delegate_should_close, "B@:@");  // close handshake
+                        (IMP)sinter_delegate_should_close, "B@:@");  // close handshake
         class_addMethod(g_delegate_cls, OBJC_SEL("windowDidResize:"),
-                        (IMP)apex_delegate_did_resize, "v@:@");    // no-op resize notification
+                        (IMP)sinter_delegate_did_resize, "v@:@");    // no-op resize notification
         objc_registerClassPair(g_delegate_cls);
     }
 }
 
-// return the apexuiwindow runtime class, building it on first use
-Class macos_apex_window_class(void)   { macos_setup_classes(); return g_win_cls; }
+// return the sinteruiwindow runtime class, building it on first use
+Class macos_sinter_window_class(void)   { macos_setup_classes(); return g_win_cls; }
 
-// return the apexuiview runtime class, building it on first use
-Class macos_apex_view_class(void)     { macos_setup_classes(); return g_view_cls; }
+// return the sinteruiview runtime class, building it on first use
+Class macos_sinter_view_class(void)     { macos_setup_classes(); return g_view_cls; }
 
-// return the apexuiwindowdelegate runtime class, building it on first use
-Class macos_apex_delegate_class(void) { macos_setup_classes(); return g_delegate_cls; }
+// return the sinteruiwindowdelegate runtime class, building it on first use
+Class macos_sinter_delegate_class(void) { macos_setup_classes(); return g_delegate_cls; }
 
 // initialise the shared nsapplication and set its activation policy
 int macos_init_app(void) {
@@ -261,7 +261,7 @@ UiWindow* ui_window_create(int w, int h, const char* title, bool decorated) {
               | NS_WIN_STYLE_RESIZABLE;                      // resize handles
     }
 
-    ApexNSRect rect = { 120, 120, (double)w, (double)h };    // initial placement
+    SinterNSRect rect = { 120, 120, (double)w, (double)h };    // initial placement
 
     id alloc = MSG_id0((id)g_win_cls, OBJC_SEL("alloc"));
     win->ns_window = MSG_init_window(alloc,
@@ -269,7 +269,7 @@ UiWindow* ui_window_create(int w, int h, const char* title, bool decorated) {
         rect, style, NS_BACKING_BUFFERED, NO);
     if (!win->ns_window) { free_pixels(win); free(win); return NULL; }
 
-    id ns_title = macos_nsstring_from_utf8(title ? title : "Apex UI");  // utf-8 -> nsstring
+    id ns_title = macos_nsstring_from_utf8(title ? title : "Sinter UI");  // utf-8 -> nsstring
     MSG_void1(win->ns_window, OBJC_SEL("setTitle:"), ns_title);
     MSG_void0(ns_title, OBJC_SEL("release"));
 
@@ -380,7 +380,7 @@ void ui_window_resize(UiWindow* w, int nw, int nh) {
     }
 
     if (w->ns_window) {
-        ApexNSRect sz = { 0, 0, (double)nw, (double)nh };    // new content size
+        SinterNSRect sz = { 0, 0, (double)nw, (double)nh };    // new content size
         MSG_set_size(w->ns_window, OBJC_SEL("setContentSize:"), sz);
     }
 
@@ -446,7 +446,7 @@ bool ui_window_display_timing(UiWindow* w, double* out_period, double* out_last_
         uint64_t now_mach = mach_absolute_time();
         double age = now_mach >= v ? mach_ticks_to_sec(now_mach - v)
                                    : -mach_ticks_to_sec(v - now_mach);
-        *out_last_vsync = apex_ui_monotonic_seconds() - age;
+        *out_last_vsync = sinter_ui_monotonic_seconds() - age;
     }
     return true;
 }
@@ -520,7 +520,7 @@ void ui_window_set_min_size(UiWindow* w, int min_w, int min_h) {
     w->min_w = min_w;
     w->min_h = min_h;
     if (w->ns_window) {
-        ApexNSRect sz = { 0, 0, (double)min_w, (double)min_h };  // content-size floor
+        SinterNSRect sz = { 0, 0, (double)min_w, (double)min_h };  // content-size floor
         MSG_set_size(w->ns_window, OBJC_SEL("setMinSize:"), sz);
     }
 }
@@ -582,7 +582,7 @@ UiWindow* ui_window_create_popup(int x, int y, int w, int h, const char* title) 
 
     if (!alloc_pixels(win, w, h)) { free(win); return NULL; }  // allocate the bgra buffer
 
-    ApexNSRect rect = { (double)x, (double)y, (double)w, (double)h };  // requested placement
+    SinterNSRect rect = { (double)x, (double)y, (double)w, (double)h };  // requested placement
     id alloc = MSG_id0((id)g_win_cls, OBJC_SEL("alloc"));
     win->ns_window = MSG_init_window(alloc,
         OBJC_SEL("initWithContentRect:styleMask:backing:defer:"),
@@ -640,7 +640,7 @@ UiWindow* ui_window_create_popup(int x, int y, int w, int h, const char* title) 
 // moves a window to an absolute screen position
 void ui_window_move(UiWindow* w, int x, int y) {
     if (!w || !w->ns_window) return;                         // null guard
-    ApexNSRect pt = { (double)x, (double)y, 0, 0 };          // top-left point in screen coords
+    SinterNSRect pt = { (double)x, (double)y, 0, 0 };          // top-left point in screen coords
     MSG_set_point(w->ns_window, OBJC_SEL("setFrameTopLeftPoint:"), pt);
 }
 
@@ -649,20 +649,20 @@ void ui_window_work_area(UiWindow* w, int* ox, int* oy, int* ow, int* oh) {
     (void)w;                                                 // the query is screen-wide, not window-wide
     id screen = MSG_id0(OBJC_CLS("NSScreen"), OBJC_SEL("mainScreen"));  // primary screen
     if (screen) {
-        ApexNSRect f;                                        // visible frame
-        ApexNSRect full;                                     // full frame, for the height
+        SinterNSRect f;                                        // visible frame
+        SinterNSRect full;                                     // full frame, for the height
 #if defined(__x86_64__) && !defined(__arm64__)
         // x86_64 sysv returns structs larger than 16 bytes via a hidden pointer
-        typedef void (*StretFn)(ApexNSRect*, id, SEL);       // (ret, self, sel)
+        typedef void (*StretFn)(SinterNSRect*, id, SEL);       // (ret, self, sel)
         StretFn visible = (StretFn)objc_msgSend_stret;
         StretFn frame   = (StretFn)objc_msgSend_stret;
         visible(&f,    screen, OBJC_SEL("visibleFrame"));
         frame  (&full, screen, OBJC_SEL("frame"));
 #else
         // arm64 uses a hidden x8 pointer
-        f    = ((ApexNSRect (*)(id, SEL))objc_msgSend)(screen,
+        f    = ((SinterNSRect (*)(id, SEL))objc_msgSend)(screen,
             OBJC_SEL("visibleFrame"));
-        full = ((ApexNSRect (*)(id, SEL))objc_msgSend)(screen,
+        full = ((SinterNSRect (*)(id, SEL))objc_msgSend)(screen,
             OBJC_SEL("frame"));
 #endif
         int screen_h = (int)full.h;                          // nsscreen origin is bottom-left

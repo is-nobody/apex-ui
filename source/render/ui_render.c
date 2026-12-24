@@ -1,6 +1,6 @@
 // source/render/ui_render.c
-// Widget renderer for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Widget renderer for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include <stdlib.h>

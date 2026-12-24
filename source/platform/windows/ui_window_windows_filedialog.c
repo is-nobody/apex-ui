@@ -1,6 +1,6 @@
 // source/platform/windows/ui_window_windows_filedialog.c
-// Win32 file / folder picker via the common item dialog for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Win32 file / folder picker via the common item dialog for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef _WIN32

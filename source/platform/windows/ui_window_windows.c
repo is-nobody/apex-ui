@@ -1,6 +1,6 @@
 // source/platform/windows/ui_window_windows.c
-// Win32 window core: create/destroy/resize/framebuffer for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Win32 window core: create/destroy/resize/framebuffer for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef _WIN32
@@ -12,7 +12,7 @@
 #include <string.h>
 #include <stdio.h>
 
-static const WCHAR kClassName[] = L"ApexUIWindowClass";  // registered class name
+static const WCHAR kClassName[] = L"SinterUIWindowClass";  // registered class name
 
 // encodes one unicode codepoint as utf-8 into out, returns the byte count
 int encode_utf8(uint32_t cp, char* out) {
@@ -35,7 +35,7 @@ int encode_utf8(uint32_t cp, char* out) {
     return 4;
 }
 
-// maps a win32 virtual key to the apex keycode (x11-style keysyms)
+// maps a win32 virtual key to the sinter keycode (x11-style keysyms)
 int map_vk_to_keysym(int vk) {
     switch (vk) {
         case VK_BACK:   return 0xFF08;                   // backspace
@@ -70,7 +70,7 @@ int map_vk_to_keysym(int vk) {
     return vk;                                           // unknown: raw vk value
 }
 
-// reads the current shift/ctrl/alt state into the apex modifier bitmask
+// reads the current shift/ctrl/alt state into the sinter modifier bitmask
 int current_mods(void) {
     int mods = 0;
     if (GetKeyState(VK_SHIFT)   & 0x8000) mods |= 1;     // shift
@@ -251,7 +251,7 @@ UiWindow* ui_window_create(int w, int h, const char* title, bool decorated) {
     if (pos_y < work.top)  pos_y = work.top;             // window taller than the work area
 
     WCHAR wtitle[512];                                   // window title in wide chars
-    MultiByteToWideChar(CP_UTF8, 0, title ? title : "Apex UI", -1,
+    MultiByteToWideChar(CP_UTF8, 0, title ? title : "Sinter UI", -1,
                         wtitle, (int)(sizeof(wtitle)/sizeof(wtitle[0])));
 
     UiWindow* win = (UiWindow*)calloc(1, sizeof(UiWindow));  // zeroed window struct

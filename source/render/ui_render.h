@@ -1,6 +1,6 @@
 // source/render/ui_render.h
-// Painter and renderer declarations for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Painter and renderer declarations for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_RENDER_H
@@ -8,7 +8,7 @@
 
 #include "ui_internal.h"
 
-// debug instrumentation hooks compiled in only by APEXUI_ENABLE_METRICS
+// debug instrumentation hooks compiled in only by SINTERUI_ENABLE_METRICS
 #include "ui_metrics.h"
 
 // binds the painter to a framebuffer and clears the clip stack

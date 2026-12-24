@@ -1,6 +1,6 @@
 // source/render/ui_font_embedded.c
-// Self-extraction of the builtin Apex font for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Self-extraction of the builtin Sinter font for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_text.h"
@@ -84,35 +84,35 @@ static char* try_dir(const char* base, const char* sub) {
 
 #ifdef _WIN32
 
-// windows: %LOCALAPPDATA%\apex-ui\cache, then the temp directory
+// windows: %LOCALAPPDATA%\sinter-ui\cache, then the temp directory
 static char* font_cache_dir(void) {
-    char* dir = try_dir(getenv("LOCALAPPDATA"), "apex-ui\\cache");  // per-user, persistent
+    char* dir = try_dir(getenv("LOCALAPPDATA"), "sinter-ui\\cache");  // per-user, persistent
     if (dir) return dir;
-    dir = try_dir(getenv("TEMP"), "apex-ui");           // roaming profiles
+    dir = try_dir(getenv("TEMP"), "sinter-ui");           // roaming profiles
     if (dir) return dir;
-    return try_dir(getenv("TMP"), "apex-ui");           // last resort
+    return try_dir(getenv("TMP"), "sinter-ui");           // last resort
 }
 
 #else
 
 // posix: xdg cache, then a home cache, then the temp directory
 static char* font_cache_dir(void) {
-    char* dir = try_dir(getenv("XDG_CACHE_HOME"), "apex-ui");      // explicit xdg cache
+    char* dir = try_dir(getenv("XDG_CACHE_HOME"), "sinter-ui");      // explicit xdg cache
     if (dir) return dir;
 
     const char* home = getenv("HOME");
     if (home && *home) {
 #ifdef __APPLE__
-        dir = try_dir(home, "Library/Caches/apex-ui");             // macos convention
+        dir = try_dir(home, "Library/Caches/sinter-ui");             // macos convention
 #else
-        dir = try_dir(home, ".cache/apex-ui");                      // xdg default cache
+        dir = try_dir(home, ".cache/sinter-ui");                      // xdg default cache
 #endif
         if (dir) return dir;
     }
 
-    dir = try_dir(getenv("TMPDIR"), "apex-ui");                    // os-provided temp
+    dir = try_dir(getenv("TMPDIR"), "sinter-ui");                    // os-provided temp
     if (dir) return dir;
-    return try_dir("/tmp", "apex-ui");                             // posix baseline
+    return try_dir("/tmp", "sinter-ui");                             // posix baseline
 }
 
 #endif
@@ -190,7 +190,7 @@ UiFont* ui_font_load_embedded(void) {
 
     char* dir = font_cache_dir();                      // first writable cache location
     if (dir) {
-        char* path = join_path(dir, "apex-font.ttf");  // where the ttf is extracted to
+        char* path = join_path(dir, "sinter-font.ttf");  // where the ttf is extracted to
         free(dir);
         if (!path)                                     // allocation failed: skip the cache
             return ui_font_load_memory(ui_font_embedded_bytes, ui_font_embedded_size);

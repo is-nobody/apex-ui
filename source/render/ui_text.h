@@ -1,6 +1,6 @@
 // source/render/ui_text.h
-// Public text-rendering declarations for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Public text-rendering declarations for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_TEXT_H
@@ -14,7 +14,7 @@ typedef struct UiFont UiFont;
 // decode a ttf from memory
 UiFont* ui_font_load_memory(const uint8_t* data, size_t len);
 
-// self-extract and load the builtin apex font compiled into the binary
+// self-extract and load the builtin sinter font compiled into the binary
 UiFont* ui_font_load_embedded(void);
 
 // load the platform's default ui font

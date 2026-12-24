@@ -1,6 +1,6 @@
 // source/platform/android/ui_window_android_event.c
-// Android event queue, input translation and polling for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Android event queue, input translation and polling for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef __ANDROID__
@@ -128,7 +128,7 @@ int input_queue_cb(int fd, int events, void* data) {
     return 1;                                            // keep the registration
 }
 
-// maps an android keycode to the apex keycode (x11 keysym values)
+// maps an android keycode to the sinter keycode (x11 keysym values)
 static int translate_keycode(int akey) {
     switch (akey) {
         case AKEYCODE_ESCAPE:      return 0xFF1B;

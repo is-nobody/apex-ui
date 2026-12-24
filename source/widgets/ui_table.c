@@ -1,6 +1,6 @@
 // source/widgets/ui_table.c
-// Table column layout helpers for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Table column layout helpers for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_widgets.h"

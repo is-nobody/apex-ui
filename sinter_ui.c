@@ -1,9 +1,9 @@
-// apex_ui.c
-// Public C API implementation of the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// sinter_ui.c
+// Public C API implementation of the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
-#include "apex_ui.h"
+#include "sinter_ui.h"
 
 #include "ui_internal.h"
 #include "ui_core.h"
@@ -84,16 +84,16 @@ static Value make_statusbar(Value opts) {
 }
 
 // constructs the none value
-apex_ui_value apex_ui_make_none(void)   { return MAKE_NONE(); }
+sinter_ui_value sinter_ui_make_none(void)   { return MAKE_NONE(); }
 
 // constructs a boolean value
-apex_ui_value apex_ui_make_bool(bool v) { return MAKE_BOOL(v); }
+sinter_ui_value sinter_ui_make_bool(bool v) { return MAKE_BOOL(v); }
 
 // constructs a numeric value
-apex_ui_value apex_ui_make_number(double v) { return MAKE_NUMBER(v); }
+sinter_ui_value sinter_ui_make_number(double v) { return MAKE_NUMBER(v); }
 
 // constructs a string value from a byte range; caller owns the reference
-apex_ui_value apex_ui_make_string(const char* s, int len) {
+sinter_ui_value sinter_ui_make_string(const char* s, int len) {
     if (!s) { len = 0; s = ""; }
     if (len < 0) len = 0;
     StringObject* str = uival_string_create(s, len);
@@ -102,58 +102,58 @@ apex_ui_value apex_ui_make_string(const char* s, int len) {
 }
 
 // constructs a string value from a null-terminated c string
-apex_ui_value apex_ui_make_string_cstr(const char* s) {
-    return apex_ui_make_string(s, s ? (int)strlen(s) : 0);
+sinter_ui_value sinter_ui_make_string_cstr(const char* s) {
+    return sinter_ui_make_string(s, s ? (int)strlen(s) : 0);
 }
 
 // constructs a fresh hash table (also used as an array); caller owns the reference
-apex_ui_value apex_ui_make_table(int hash_capacity) {
+sinter_ui_value sinter_ui_make_table(int hash_capacity) {
     Table* t = uival_table_create(hash_capacity > 0 ? hash_capacity : 8);
     if (!t) return MAKE_NONE();
     return MAKE_TABLE(t);                // caller owns the fresh table
 }
 
 // bumps the reference count of a heap-tagged value
-void apex_ui_value_retain(apex_ui_value v)  { uival_value_incref((Value)v); }
+void sinter_ui_value_retain(sinter_ui_value v)  { uival_value_incref((Value)v); }
 
 // drops one reference; frees the object when the count hits zero
-void apex_ui_value_release(apex_ui_value v) { uival_value_decref((Value)v); }
+void sinter_ui_value_release(sinter_ui_value v) { uival_value_decref((Value)v); }
 
 // true when the value holds the none tag
-bool apex_ui_is_none(apex_ui_value v)   { return IS_NONE(v); }
+bool sinter_ui_is_none(sinter_ui_value v)   { return IS_NONE(v); }
 
 // true when the value holds a boolean
-bool apex_ui_is_bool(apex_ui_value v)   { return IS_BOOL(v); }
+bool sinter_ui_is_bool(sinter_ui_value v)   { return IS_BOOL(v); }
 
 // true when the value holds a number
-bool apex_ui_is_number(apex_ui_value v) { return IS_NUMBER(v); }
+bool sinter_ui_is_number(sinter_ui_value v) { return IS_NUMBER(v); }
 
 // true when the value holds a string
-bool apex_ui_is_string(apex_ui_value v) { return IS_STRING(v); }
+bool sinter_ui_is_string(sinter_ui_value v) { return IS_STRING(v); }
 
 // true when the value holds a table
-bool apex_ui_is_table(apex_ui_value v)  { return IS_TABLE(v); }
+bool sinter_ui_is_table(sinter_ui_value v)  { return IS_TABLE(v); }
 
-// unwraps a number; caller must check apex_ui_is_number first
-double apex_ui_get_number(apex_ui_value v) { return AS_NUMBER(v); }
+// unwraps a number; caller must check sinter_ui_is_number first
+double sinter_ui_get_number(sinter_ui_value v) { return AS_NUMBER(v); }
 
-// unwraps a boolean; caller must check apex_ui_is_bool first
-bool   apex_ui_get_bool(apex_ui_value v)   { return AS_BOOL(v); }
+// unwraps a boolean; caller must check sinter_ui_is_bool first
+bool   sinter_ui_get_bool(sinter_ui_value v)   { return AS_BOOL(v); }
 
 // borrowed pointer to the string bytes, or null; valid while v is alive
-const char* apex_ui_get_string_ptr(apex_ui_value v) {
+const char* sinter_ui_get_string_ptr(sinter_ui_value v) {
     if (!IS_STRING(v)) return NULL;
     return AS_STRING(v)->chars;
 }
 
 // byte length of the string, or zero
-int apex_ui_get_string_len(apex_ui_value v) {
+int sinter_ui_get_string_len(sinter_ui_value v) {
     if (!IS_STRING(v)) return 0;
     return AS_STRING(v)->length;
 }
 
 // malloc'd copy of the string, null-terminated; free() it
-char* apex_ui_string_dup_cstr(apex_ui_value v) {
+char* sinter_ui_string_dup_cstr(sinter_ui_value v) {
     if (!IS_STRING(v)) return NULL;
     StringObject* s = AS_STRING(v);
     char* out = (char*)malloc((size_t)s->length + 1);
@@ -164,45 +164,45 @@ char* apex_ui_string_dup_cstr(apex_ui_value v) {
 }
 
 // inserts or updates key -> value; table takes its own reference to value
-bool apex_ui_table_set(apex_ui_value t, apex_ui_value key, apex_ui_value value) {
+bool sinter_ui_table_set(sinter_ui_value t, sinter_ui_value key, sinter_ui_value value) {
     if (!IS_TABLE(t)) return false;
     return uival_table_set(AS_TABLE(t), (Value)key, (Value)value);
 }
 
 // looks a key up; on hit *out receives a new reference the caller must release
-bool apex_ui_table_get(apex_ui_value t, apex_ui_value key, apex_ui_value* out) {
+bool sinter_ui_table_get(sinter_ui_value t, sinter_ui_value key, sinter_ui_value* out) {
     if (!IS_TABLE(t) || !out) return false;
     Value v;
     if (!uival_table_get(AS_TABLE(t), (Value)key, &v)) return false;
-    *out = (apex_ui_value)v;              // table_get handed us a new reference
+    *out = (sinter_ui_value)v;              // table_get handed us a new reference
     return true;
 }
 
 // removes a key; no-op when absent
-void apex_ui_table_remove(apex_ui_value t, apex_ui_value key) {
+void sinter_ui_table_remove(sinter_ui_value t, sinter_ui_value key) {
     if (!IS_TABLE(t)) return;
     uival_table_remove(AS_TABLE(t), (Value)key);
 }
 
 // number of live entries (array part + hash part)
-int apex_ui_table_size(apex_ui_value t) {
+int sinter_ui_table_size(sinter_ui_value t) {
     if (!IS_TABLE(t)) return 0;
     return uival_table_size(AS_TABLE(t));
 }
 
 // snapshot of all keys; free() the array and release each key value
-apex_ui_value* apex_ui_table_keys(apex_ui_value t, int* out_count) {
+sinter_ui_value* sinter_ui_table_keys(sinter_ui_value t, int* out_count) {
     if (out_count) *out_count = 0;
     if (!IS_TABLE(t) || !out_count) return NULL;
     int n = 0;
     Value* keys = uival_table_keys(AS_TABLE(t), &n);   // snapshot holds key references
     if (!keys) return NULL;
     *out_count = n;
-    return (apex_ui_value*)keys;
+    return (sinter_ui_value*)keys;
 }
 
 // set by plain c string key
-bool apex_ui_table_set_cstr(apex_ui_value t, const char* key, apex_ui_value value) {
+bool sinter_ui_table_set_cstr(sinter_ui_value t, const char* key, sinter_ui_value value) {
     if (!IS_TABLE(t) || !key) return false;
     Value k = MAKE_STRING(uival_string_create(key, (int)strlen(key)));
     if (!IS_STRING(k)) return false;
@@ -212,7 +212,7 @@ bool apex_ui_table_set_cstr(apex_ui_value t, const char* key, apex_ui_value valu
 }
 
 // get by plain c string key; on hit *out receives a new reference
-bool apex_ui_table_get_cstr(apex_ui_value t, const char* key, apex_ui_value* out) {
+bool sinter_ui_table_get_cstr(sinter_ui_value t, const char* key, sinter_ui_value* out) {
     if (!IS_TABLE(t) || !key || !out) return false;
     Value k = MAKE_STRING(uival_string_create(key, (int)strlen(key)));
     if (!IS_STRING(k)) return false;
@@ -220,32 +220,32 @@ bool apex_ui_table_get_cstr(apex_ui_value t, const char* key, apex_ui_value* out
     bool ok = uival_table_get(AS_TABLE(t), k, &v);
     uival_value_decref(k);
     if (!ok) return false;
-    *out = (apex_ui_value)v;
+    *out = (sinter_ui_value)v;
     return true;
 }
 
 // set a numeric field by c string key
-bool apex_ui_table_set_number(apex_ui_value t, const char* key, double v) {
-    return apex_ui_table_set_cstr(t, key, MAKE_NUMBER(v));
+bool sinter_ui_table_set_number(sinter_ui_value t, const char* key, double v) {
+    return sinter_ui_table_set_cstr(t, key, MAKE_NUMBER(v));
 }
 
 // set a boolean field by c string key
-bool apex_ui_table_set_bool(apex_ui_value t, const char* key, bool v) {
-    return apex_ui_table_set_cstr(t, key, MAKE_BOOL(v));
+bool sinter_ui_table_set_bool(sinter_ui_value t, const char* key, bool v) {
+    return sinter_ui_table_set_cstr(t, key, MAKE_BOOL(v));
 }
 
 // set a string field by c string key; copies the bytes
-bool apex_ui_table_set_string(apex_ui_value t, const char* key, const char* v) {
+bool sinter_ui_table_set_string(sinter_ui_value t, const char* key, const char* v) {
     Value sv = str_or_none(v);            // fresh string for the value
-    bool ok = apex_ui_table_set_cstr(t, key, sv);
+    bool ok = sinter_ui_table_set_cstr(t, key, sv);
     uival_value_decref(sv);               // the table kept its own reference
     return ok;
 }
 
 // read a numeric field; false on miss or type mismatch
-bool apex_ui_table_get_number(apex_ui_value t, const char* key, double* out) {
-    apex_ui_value v;
-    if (!out || !apex_ui_table_get_cstr(t, key, &v)) return false;
+bool sinter_ui_table_get_number(sinter_ui_value t, const char* key, double* out) {
+    sinter_ui_value v;
+    if (!out || !sinter_ui_table_get_cstr(t, key, &v)) return false;
     if (!IS_NUMBER(v)) { uival_value_decref(v); return false; }
     *out = AS_NUMBER(v);
     uival_value_decref(v);
@@ -253,9 +253,9 @@ bool apex_ui_table_get_number(apex_ui_value t, const char* key, double* out) {
 }
 
 // read a boolean field; false on miss or type mismatch
-bool apex_ui_table_get_bool(apex_ui_value t, const char* key, bool* out) {
-    apex_ui_value v;
-    if (!out || !apex_ui_table_get_cstr(t, key, &v)) return false;
+bool sinter_ui_table_get_bool(sinter_ui_value t, const char* key, bool* out) {
+    sinter_ui_value v;
+    if (!out || !sinter_ui_table_get_cstr(t, key, &v)) return false;
     if (!IS_BOOL(v)) { uival_value_decref(v); return false; }
     *out = AS_BOOL(v);
     uival_value_decref(v);
@@ -263,10 +263,10 @@ bool apex_ui_table_get_bool(apex_ui_value t, const char* key, bool* out) {
 }
 
 // read a string field; returns a borrowed pointer valid while the table holds it
-bool apex_ui_table_get_string(apex_ui_value t, const char* key,
+bool sinter_ui_table_get_string(sinter_ui_value t, const char* key,
                              const char** out_ptr, int* out_len) {
-    apex_ui_value v;
-    if (!out_ptr || !apex_ui_table_get_cstr(t, key, &v)) return false;
+    sinter_ui_value v;
+    if (!out_ptr || !sinter_ui_table_get_cstr(t, key, &v)) return false;
     if (!IS_STRING(v)) { uival_value_decref(v); return false; }
     StringObject* s = AS_STRING(v);
     *out_ptr = s->chars;                 // borrowed: valid while the table holds it
@@ -276,43 +276,43 @@ bool apex_ui_table_get_string(apex_ui_value t, const char* key,
 }
 
 // append a value to the 1-based array part; returns success
-bool apex_ui_array_push(apex_ui_value arr, apex_ui_value v) {
+bool sinter_ui_array_push(sinter_ui_value arr, sinter_ui_value v) {
     if (!IS_TABLE(arr)) return false;
     Table* t = AS_TABLE(arr);
     return uival_table_set_int(t, t->array_count, (Value)v);  // 0-based index == next slot
 }
 
 // fetch a 1-based array element; caller owns the reference, none if out of range
-apex_ui_value apex_ui_array_get(apex_ui_value arr, int index) {
+sinter_ui_value sinter_ui_array_get(sinter_ui_value arr, int index) {
     if (!IS_TABLE(arr) || index < 1) return MAKE_NONE();
     Value v;
     if (!uival_table_get(AS_TABLE(arr), MAKE_NUMBER((double)index), &v)) return MAKE_NONE();
-    return (apex_ui_value)v;              // caller owns the reference
+    return (sinter_ui_value)v;              // caller owns the reference
 }
 
 // length of the 1-based array part
-int apex_ui_array_count(apex_ui_value arr) {
+int sinter_ui_array_count(sinter_ui_value arr) {
     if (!IS_TABLE(arr)) return 0;
     Table* t = AS_TABLE(arr);
     return t->array_part ? t->array_count : 0;
 }
 
 // destroys the context, closing the window if still open
-void apex_ui_context_destroy(ApexUIContext* ctx) {
-    apex_ui_context_free((UiContext*)ctx);
+void sinter_ui_context_destroy(SinterUIContext* ctx) {
+    sinter_ui_context_free((UiContext*)ctx);
 }
 
 // opens the native window from an options table; returns the resulting bool
-apex_ui_value apex_ui_init(ApexUIContext* ctx, apex_ui_value opts) {
+sinter_ui_value sinter_ui_init(SinterUIContext* ctx, sinter_ui_value opts) {
     Value argv[1];
     int argc = 0;
     if (!ctx) return MAKE_BOOL(false);          // null context: no window
     if (IS_TABLE(opts)) { argv[0] = (Value)opts; argc = 1; }
-    return (apex_ui_value)apex_ui_impl_init((UiContext*)ctx, argc, argv);
+    return (sinter_ui_value)sinter_ui_impl_init((UiContext*)ctx, argc, argv);
 }
 
 // value-free window bootstrap; returns false when the window cannot be created
-bool apex_ui_open(ApexUIContext* ctx, const char* title, int width, int height) {
+bool sinter_ui_open(SinterUIContext* ctx, const char* title, int width, int height) {
     Table* t;
     Value argv[1];
     Value out;
@@ -327,67 +327,67 @@ bool apex_ui_open(ApexUIContext* ctx, const char* title, int width, int height) 
     if (width  > 0) kset(t, "width",  MAKE_NUMBER(width));
     if (height > 0) kset(t, "height", MAKE_NUMBER(height));
     argv[0] = MAKE_TABLE(t);
-    out = apex_ui_impl_init((UiContext*)ctx, 1, argv);
+    out = sinter_ui_impl_init((UiContext*)ctx, 1, argv);
     uival_value_decref(argv[0]);               // drop our table reference
     return IS_BOOL(out) && AS_BOOL(out);
 }
 
-// closes the native window; the context stays usable for a new apex_ui_init
-void apex_ui_shutdown(ApexUIContext* ctx) {
-    apex_ui_impl_shutdown((UiContext*)ctx, 0, NULL);
+// closes the native window; the context stays usable for a new sinter_ui_init
+void sinter_ui_shutdown(SinterUIContext* ctx) {
+    sinter_ui_impl_shutdown((UiContext*)ctx, 0, NULL);
 }
 
 // value-level render: stages a widget descriptor tree for the next repaint
-void apex_ui_render_value(ApexUIContext* ctx, apex_ui_value tree) {
+void sinter_ui_render_value(SinterUIContext* ctx, sinter_ui_value tree) {
     Value argv[1];
     argv[0] = (Value)tree;               // impl retains heap-tagged trees
-    apex_ui_impl_render((UiContext*)ctx, 1, argv);
+    sinter_ui_impl_render((UiContext*)ctx, 1, argv);
 }
 
 // blocks until the next event and returns it as a table
-apex_ui_value apex_ui_next_event(ApexUIContext* ctx) {
-    return (apex_ui_value)apex_ui_impl_next_event((UiContext*)ctx, 0, NULL);
+sinter_ui_value sinter_ui_next_event(SinterUIContext* ctx) {
+    return (sinter_ui_value)sinter_ui_impl_next_event((UiContext*)ctx, 0, NULL);
 }
 
 // drives the message loop with batched repaints until the window closes
-apex_ui_value apex_ui_run(ApexUIContext* ctx, apex_ui_run_fn fn, void* user) {
+sinter_ui_value sinter_ui_run(SinterUIContext* ctx, sinter_ui_run_fn fn, void* user) {
     ui_run_loop((UiContext*)ctx, fn, user);
     return MAKE_NONE();
 }
 
 // sets the native window title and mirrors it for the custom titlebar
-void apex_ui_set_title(ApexUIContext* ctx, const char* title) {
+void sinter_ui_set_title(SinterUIContext* ctx, const char* title) {
     if (!title) return;
     Value v = MAKE_STRING(uival_string_create(title, (int)strlen(title)));
     if (!IS_STRING(v)) return;
-    apex_ui_impl_set_title((UiContext*)ctx, 1, &v);
+    sinter_ui_impl_set_title((UiContext*)ctx, 1, &v);
     uival_value_decref(v);
 }
 
 // current client area size as a {w, h} table
-apex_ui_value apex_ui_window_size(ApexUIContext* ctx) {
-    return (apex_ui_value)apex_ui_impl_window_size((UiContext*)ctx, 0, NULL);
+sinter_ui_value sinter_ui_window_size(SinterUIContext* ctx) {
+    return (sinter_ui_value)sinter_ui_impl_window_size((UiContext*)ctx, 0, NULL);
 }
 
 // native "open file" picker; returns the picked path or none
-apex_ui_value apex_ui_open_file(ApexUIContext* ctx, apex_ui_value opts) {
+sinter_ui_value sinter_ui_open_file(SinterUIContext* ctx, sinter_ui_value opts) {
     Value argv[1];
     int argc = 0;
     if (IS_TABLE(opts)) { argv[0] = (Value)opts; argc = 1; }
-    return (apex_ui_value)apex_ui_impl_open_file((UiContext*)ctx, argc, argv);
+    return (sinter_ui_value)sinter_ui_impl_open_file((UiContext*)ctx, argc, argv);
 }
 
 // native "open folder" picker; returns the picked path or none
-apex_ui_value apex_ui_open_folder(ApexUIContext* ctx, apex_ui_value opts) {
+sinter_ui_value sinter_ui_open_folder(SinterUIContext* ctx, sinter_ui_value opts) {
     Value argv[1];
     int argc = 0;
     if (IS_TABLE(opts)) { argv[0] = (Value)opts; argc = 1; }
-    return (apex_ui_value)apex_ui_impl_open_folder((UiContext*)ctx, argc, argv);
+    return (sinter_ui_value)sinter_ui_impl_open_folder((UiContext*)ctx, argc, argv);
 }
 
 // native "save file" picker; writes the content and returns the path or none
-apex_ui_value apex_ui_save_as(ApexUIContext* ctx, const char* content,
-                            int content_len, apex_ui_value opts) {
+sinter_ui_value sinter_ui_save_as(SinterUIContext* ctx, const char* content,
+                            int content_len, sinter_ui_value opts) {
     if (!content) { content = ""; content_len = 0; }
     if (content_len < 0) content_len = (int)strlen(content);
     Value argv[2];
@@ -395,29 +395,29 @@ apex_ui_value apex_ui_save_as(ApexUIContext* ctx, const char* content,
     if (!IS_STRING(argv[0])) return MAKE_NONE();
     int argc = 1;
     if (IS_TABLE(opts)) { argv[1] = (Value)opts; argc = 2; }
-    Value out = apex_ui_impl_save_as((UiContext*)ctx, argc, argv);
+    Value out = sinter_ui_impl_save_as((UiContext*)ctx, argc, argv);
     uival_value_decref(argv[0]);               // release the local content copy
-    return (apex_ui_value)out;
+    return (sinter_ui_value)out;
 }
 
 // set the window's fullscreen state; returns the resulting state
-bool apex_ui_set_fullscreen(ApexUIContext* ctx, bool enable) {
+bool sinter_ui_set_fullscreen(SinterUIContext* ctx, bool enable) {
     Value argv[1];
     argv[0] = MAKE_BOOL(enable);
-    Value out = apex_ui_impl_fullscreen((UiContext*)ctx, 1, argv);
+    Value out = sinter_ui_impl_fullscreen((UiContext*)ctx, 1, argv);
     bool res = IS_BOOL(out) && AS_BOOL(out);
     return res;
 }
 
 // flip the window's fullscreen state; returns the resulting state
-bool apex_ui_toggle_fullscreen(ApexUIContext* ctx) {
-    Value out = apex_ui_impl_fullscreen((UiContext*)ctx, 0, NULL);
+bool sinter_ui_toggle_fullscreen(SinterUIContext* ctx) {
+    Value out = sinter_ui_impl_fullscreen((UiContext*)ctx, 0, NULL);
     bool res = IS_BOOL(out) && AS_BOOL(out);
     return res;
 }
 
 // open a modal dialog from a descriptor table
-void apex_ui_dialog(ApexUIContext* ctx, apex_ui_value descr) {
+void sinter_ui_dialog(SinterUIContext* ctx, sinter_ui_value descr) {
     UiContext* c = (UiContext*)ctx;
     if (!c || !IS_TABLE(descr)) return;  // descriptor table required
 
@@ -486,7 +486,7 @@ void apex_ui_dialog(ApexUIContext* ctx, apex_ui_value descr) {
 }
 
 // show a desktop notification popup from a descriptor table
-void apex_ui_notification(ApexUIContext* ctx, apex_ui_value descr) {
+void sinter_ui_notification(SinterUIContext* ctx, sinter_ui_value descr) {
     UiContext* c = (UiContext*)ctx;
     if (!c || !IS_TABLE(descr)) return;
 
@@ -507,7 +507,7 @@ void apex_ui_notification(ApexUIContext* ctx, apex_ui_value descr) {
 }
 
 // install or clear the window menu bar from a descriptor array
-void apex_ui_menubar(ApexUIContext* ctx, apex_ui_value descr) {
+void sinter_ui_menubar(SinterUIContext* ctx, sinter_ui_value descr) {
     UiContext* c = (UiContext*)ctx;
     if (!c) return;
     if (IS_TABLE(descr)) {
@@ -520,7 +520,7 @@ void apex_ui_menubar(ApexUIContext* ctx, apex_ui_value descr) {
 }
 
 // open a context menu at the current cursor position
-void apex_ui_context_menu_open(ApexUIContext* ctx, apex_ui_value items) {
+void sinter_ui_context_menu_open(SinterUIContext* ctx, sinter_ui_value items) {
     UiContext* c = (UiContext*)ctx;
     if (!c) return;
     if (!IS_TABLE(items)) {
@@ -531,7 +531,7 @@ void apex_ui_context_menu_open(ApexUIContext* ctx, apex_ui_value items) {
 }
 
 // open a context menu at explicit coordinates
-void apex_ui_context_menu_open_at(ApexUIContext* ctx, apex_ui_value items, int x, int y) {
+void sinter_ui_context_menu_open_at(SinterUIContext* ctx, sinter_ui_value items, int x, int y) {
     UiContext* c = (UiContext*)ctx;
     if (!c) return;
     if (!IS_TABLE(items)) {
@@ -542,14 +542,14 @@ void apex_ui_context_menu_open_at(ApexUIContext* ctx, apex_ui_value items, int x
 }
 
 // close any open context menu
-void apex_ui_context_menu_close(ApexUIContext* ctx) {
+void sinter_ui_context_menu_close(SinterUIContext* ctx) {
     UiContext* c = (UiContext*)ctx;
     if (!c) return;
     ui_context_menu_close(c);
 }
 
 // table of named key / modifier constants
-apex_ui_value apex_ui_key_constants(void) {
+sinter_ui_value sinter_ui_key_constants(void) {
     Table* t = uival_table_create(32);
     if (!t) return MAKE_NONE();
     kset(t, "esc",       MAKE_NUMBER((double)UI_KEY_ESCAPE));
@@ -586,21 +586,21 @@ apex_ui_value apex_ui_key_constants(void) {
 }
 
 // registers a freshly built descriptor with the context staging arena
-static ApexUINode* node_track(UiContext* c, Value descr) {
+static SinterUINode* node_track(UiContext* c, Value descr) {
     if (!c) { uival_value_decref(descr); return NULL; }    // null context: no node
     if (!IS_TABLE(descr)) return NULL;
-    ApexUINode* n = c->node_free;                           // recycle a parked node
+    SinterUINode* n = c->node_free;                           // recycle a parked node
     if (n) {
         c->node_free = n->next_free;                       // pop from the free list
     } else {
-        n = (ApexUINode*)malloc(sizeof(ApexUINode));
+        n = (SinterUINode*)malloc(sizeof(SinterUINode));
         if (!n) { uival_value_decref(descr); return NULL; } // oom: drop the descriptor
     }
     n->descr = descr;
     if (c->node_count >= c->node_cap) {                     // grow the pointer array
         int cap = c->node_cap ? c->node_cap * 2 : 16;
-        ApexUINode** nl = (ApexUINode**)realloc(c->node_list,
-                           sizeof(ApexUINode*) * (size_t)cap);
+        SinterUINode** nl = (SinterUINode**)realloc(c->node_list,
+                           sizeof(SinterUINode*) * (size_t)cap);
         if (!nl) {
             if ((n->descr & QNAN) == QNAN) uival_value_decref(n->descr);
             n->descr = MAKE_NONE();
@@ -619,7 +619,7 @@ static ApexUINode* node_track(UiContext* c, Value descr) {
 void ui_nodes_release_all(UiContext* c) {
     if (!c) return;
     for (int i = 0; i < c->node_count; i++) {
-        ApexUINode* n = c->node_list[i];
+        SinterUINode* n = c->node_list[i];
         if ((n->descr & QNAN) == QNAN) uival_value_decref(n->descr);
         n->descr = MAKE_NONE();         // a stale handle now renders nothing
         n->next_free = c->node_free;    // park the struct for reuse
@@ -629,7 +629,7 @@ void ui_nodes_release_all(UiContext* c) {
 }
 
 // converts widget options into an opts table value; none when nothing is set
-static Value opts_to_table(ApexUIOpts o) {
+static Value opts_to_table(SinterUIOpts o) {
     bool any = o.id || o.css_class || o.size_name ||
                o.width != 0.0 || o.height != 0.0 || o.size != 0.0 ||
                o.disabled || o.checked;
@@ -660,8 +660,8 @@ static Value opts_to_table(ApexUIOpts o) {
 }
 
 // builds and stages a leaf descriptor of the given kind
-static ApexUINode* node_leaf(UiContext* c, const char* type,
-                             const char* content, ApexUIOpts opts) {
+static SinterUINode* node_leaf(UiContext* c, const char* type,
+                             const char* content, SinterUIOpts opts) {
     Value cv = str_or_none(content);
     Value ov = opts_to_table(opts);
     Value d = make_leaf(type, cv, ov);
@@ -671,9 +671,9 @@ static ApexUINode* node_leaf(UiContext* c, const char* type,
 }
 
 // builds and stages a container descriptor from live node handles
-static ApexUINode* node_container(UiContext* c, const char* type,
-                                  ApexUINode* const* kids, size_t n,
-                                  ApexUIOpts opts, bool stretch) {
+static SinterUINode* node_container(UiContext* c, const char* type,
+                                  SinterUINode* const* kids, size_t n,
+                                  SinterUIOpts opts, bool stretch) {
     Value ov = opts_to_table(opts);
     Table* arr = NULL;
     if (kids && n > 0) {
@@ -695,47 +695,47 @@ static ApexUINode* node_container(UiContext* c, const char* type,
 }
 
 // a push button with a text label
-ApexUINode* apex_ui_button(ApexUIContext* ctx, const char* label) {
-    return node_leaf((UiContext*)ctx, "button", label, (ApexUIOpts){0});
+SinterUINode* sinter_ui_button(SinterUIContext* ctx, const char* label) {
+    return node_leaf((UiContext*)ctx, "button", label, (SinterUIOpts){0});
 }
 
 // a push button with a text label and options
-ApexUINode* apex_ui_button_ex(ApexUIContext* ctx, const char* label, ApexUIOpts opts) {
+SinterUINode* sinter_ui_button_ex(SinterUIContext* ctx, const char* label, SinterUIOpts opts) {
     return node_leaf((UiContext*)ctx, "button", label, opts);
 }
 
 // a line of body text
-ApexUINode* apex_ui_label(ApexUIContext* ctx, const char* text) {
-    return node_leaf((UiContext*)ctx, "text", text, (ApexUIOpts){0});
+SinterUINode* sinter_ui_label(SinterUIContext* ctx, const char* text) {
+    return node_leaf((UiContext*)ctx, "text", text, (SinterUIOpts){0});
 }
 
 // a line of body text with options
-ApexUINode* apex_ui_label_ex(ApexUIContext* ctx, const char* text, ApexUIOpts opts) {
+SinterUINode* sinter_ui_label_ex(SinterUIContext* ctx, const char* text, SinterUIOpts opts) {
     return node_leaf((UiContext*)ctx, "text", text, opts);
 }
 
 // a line of heading text
-ApexUINode* apex_ui_heading(ApexUIContext* ctx, const char* text) {
-    return node_leaf((UiContext*)ctx, "heading", text, (ApexUIOpts){0});
+SinterUINode* sinter_ui_heading(SinterUIContext* ctx, const char* text) {
+    return node_leaf((UiContext*)ctx, "heading", text, (SinterUIOpts){0});
 }
 
 // a line of heading text with options
-ApexUINode* apex_ui_heading_ex(ApexUIContext* ctx, const char* text, ApexUIOpts opts) {
+SinterUINode* sinter_ui_heading_ex(SinterUIContext* ctx, const char* text, SinterUIOpts opts) {
     return node_leaf((UiContext*)ctx, "heading", text, opts);
 }
 
 // a horizontal rule
-ApexUINode* apex_ui_separator(ApexUIContext* ctx) {
-    return node_leaf((UiContext*)ctx, "separator", NULL, (ApexUIOpts){0});
+SinterUINode* sinter_ui_separator(SinterUIContext* ctx) {
+    return node_leaf((UiContext*)ctx, "separator", NULL, (SinterUIOpts){0});
 }
 
 // a horizontal rule with options
-ApexUINode* apex_ui_separator_ex(ApexUIContext* ctx, ApexUIOpts opts) {
+SinterUINode* sinter_ui_separator_ex(SinterUIContext* ctx, SinterUIOpts opts) {
     return node_leaf((UiContext*)ctx, "separator", NULL, opts);
 }
 
 // spacer: a flexible gap, or a fixed-size gap when opts.width / height are set
-static ApexUINode* node_spacer(UiContext* c, ApexUIOpts opts) {
+static SinterUINode* node_spacer(UiContext* c, SinterUIOpts opts) {
     Value ov = opts_to_table(opts);
     Table* t = uival_table_create(8);
     if (!t) { uival_value_decref(ov); return NULL; }
@@ -753,27 +753,27 @@ static ApexUINode* node_spacer(UiContext* c, ApexUIOpts opts) {
 }
 
 // a flexible gap
-ApexUINode* apex_ui_spacer(ApexUIContext* ctx) {
-    return node_spacer((UiContext*)ctx, (ApexUIOpts){0});
+SinterUINode* sinter_ui_spacer(SinterUIContext* ctx) {
+    return node_spacer((UiContext*)ctx, (SinterUIOpts){0});
 }
 
 // a fixed-size gap via opts.width / opts.height
-ApexUINode* apex_ui_spacer_ex(ApexUIContext* ctx, ApexUIOpts opts) {
+SinterUINode* sinter_ui_spacer_ex(SinterUIContext* ctx, SinterUIOpts opts) {
     return node_spacer((UiContext*)ctx, opts);
 }
 
 // a checkbox with a text label
-ApexUINode* apex_ui_checkbox(ApexUIContext* ctx, const char* label) {
-    return node_leaf((UiContext*)ctx, "checkbox", label, (ApexUIOpts){0});
+SinterUINode* sinter_ui_checkbox(SinterUIContext* ctx, const char* label) {
+    return node_leaf((UiContext*)ctx, "checkbox", label, (SinterUIOpts){0});
 }
 
 // a checkbox with a text label and options; opts.checked sets the initial state
-ApexUINode* apex_ui_checkbox_ex(ApexUIContext* ctx, const char* label, ApexUIOpts opts) {
+SinterUINode* sinter_ui_checkbox_ex(SinterUIContext* ctx, const char* label, SinterUIOpts opts) {
     return node_leaf((UiContext*)ctx, "checkbox", label, opts);  // opts.checked flows through
 }
 
 // icon: a built-in glyph widget; name is resolved by the icon registry at render
-static ApexUINode* node_icon(UiContext* c, const char* name, ApexUIOpts opts) {
+static SinterUINode* node_icon(UiContext* c, const char* name, SinterUIOpts opts) {
     Value ov = opts_to_table(opts);
     Table* t = uival_table_create(8);
     if (!t) { uival_value_decref(ov); return NULL; }
@@ -794,38 +794,38 @@ static ApexUINode* node_icon(UiContext* c, const char* name, ApexUIOpts opts) {
 }
 
 // a built-in icon glyph ("lightning", "home", ...)
-ApexUINode* apex_ui_icon(ApexUIContext* ctx, const char* name) {
-    return node_icon((UiContext*)ctx, name, (ApexUIOpts){0});
+SinterUINode* sinter_ui_icon(SinterUIContext* ctx, const char* name) {
+    return node_icon((UiContext*)ctx, name, (SinterUIOpts){0});
 }
 
 // a built-in icon glyph with options; opts.size scales it
-ApexUINode* apex_ui_icon_ex(ApexUIContext* ctx, const char* name, ApexUIOpts opts) {
+SinterUINode* sinter_ui_icon_ex(SinterUIContext* ctx, const char* name, SinterUIOpts opts) {
     return node_icon((UiContext*)ctx, name, opts);
 }
 
 // number of built-in icon glyphs
-int apex_ui_icon_count(void) {
+int sinter_ui_icon_count(void) {
     return ui_icon_count();
 }
 
 // canonical name of glyph index i; null when out of range
-const char* apex_ui_icon_name(int i) {
+const char* sinter_ui_icon_name(int i) {
     return ui_icon_name(i);
 }
 
 // resolves a name (or alias) to a glyph index; -1 when unknown
-int apex_ui_icon_find(const char* name) {
+int sinter_ui_icon_find(const char* name) {
     return name ? ui_icon_lookup(name, (int)strlen(name)) : -1;
 }
 
 // canonical icon names in registry order
 extern const char* const k_icon_names_public[UI_ICON_COUNT + 1];
-const char* const* apex_ui_icon_names(void) {
+const char* const* sinter_ui_icon_names(void) {
     return k_icon_names_public;
 }
 
 // input: the text is the initial content of the field
-static ApexUINode* node_input(UiContext* c, const char* text, ApexUIOpts opts) {
+static SinterUINode* node_input(UiContext* c, const char* text, SinterUIOpts opts) {
     Value cv = str_or_none(text);
     Value ov = opts_to_table(opts);
     Value d = make_leaf("input", cv, ov);
@@ -836,19 +836,19 @@ static ApexUINode* node_input(UiContext* c, const char* text, ApexUIOpts opts) {
 }
 
 // a single-line text input
-ApexUINode* apex_ui_input(ApexUIContext* ctx, const char* text) {
-    return node_input((UiContext*)ctx, text, (ApexUIOpts){0});
+SinterUINode* sinter_ui_input(SinterUIContext* ctx, const char* text) {
+    return node_input((UiContext*)ctx, text, (SinterUIOpts){0});
 }
 
 // a single-line text input with options
-ApexUINode* apex_ui_input_ex(ApexUIContext* ctx, const char* text, ApexUIOpts opts) {
+SinterUINode* sinter_ui_input_ex(SinterUIContext* ctx, const char* text, SinterUIOpts opts) {
     return node_input((UiContext*)ctx, text, opts);
 }
 
 // dropdown: selected is the shown label, items the n selectable labels
-static ApexUINode* node_dropdown(UiContext* c, const char* selected,
+static SinterUINode* node_dropdown(UiContext* c, const char* selected,
                                  const char* const* items, size_t n,
-                                 ApexUIOpts opts) {
+                                 SinterUIOpts opts) {
     Value sv = str_or_none(selected);
     Value ov = opts_to_table(opts);
     Value d = make_leaf("dropdown", sv, ov);
@@ -879,51 +879,51 @@ static ApexUINode* node_dropdown(UiContext* c, const char* selected,
 }
 
 // a dropdown showing `selected` with the given items
-ApexUINode* apex_ui_dropdown(ApexUIContext* ctx, const char* selected,
+SinterUINode* sinter_ui_dropdown(SinterUIContext* ctx, const char* selected,
                             const char* const* items, size_t n) {
-    return node_dropdown((UiContext*)ctx, selected, items, n, (ApexUIOpts){0});
+    return node_dropdown((UiContext*)ctx, selected, items, n, (SinterUIOpts){0});
 }
 
 // a dropdown showing `selected` with the given items and options
-ApexUINode* apex_ui_dropdown_ex(ApexUIContext* ctx, const char* selected,
-                               const char* const* items, size_t n, ApexUIOpts opts) {
+SinterUINode* sinter_ui_dropdown_ex(SinterUIContext* ctx, const char* selected,
+                               const char* const* items, size_t n, SinterUIOpts opts) {
     return node_dropdown((UiContext*)ctx, selected, items, n, opts);
 }
 
 // a vertical stack of children
-ApexUINode* apex_ui_column(ApexUIContext* ctx, ApexUINode* const* kids, size_t n) {
-    return node_container((UiContext*)ctx, "vbox", kids, n, (ApexUIOpts){0}, false);
+SinterUINode* sinter_ui_column(SinterUIContext* ctx, SinterUINode* const* kids, size_t n) {
+    return node_container((UiContext*)ctx, "vbox", kids, n, (SinterUIOpts){0}, false);
 }
 
 // a vertical stack of children with options
-ApexUINode* apex_ui_column_ex(ApexUIContext* ctx, ApexUINode* const* kids,
-                             size_t n, ApexUIOpts opts) {
+SinterUINode* sinter_ui_column_ex(SinterUIContext* ctx, SinterUINode* const* kids,
+                             size_t n, SinterUIOpts opts) {
     return node_container((UiContext*)ctx, "vbox", kids, n, opts, false);
 }
 
 // a horizontal row of children
-ApexUINode* apex_ui_row(ApexUIContext* ctx, ApexUINode* const* kids, size_t n) {
-    return node_container((UiContext*)ctx, "hbox", kids, n, (ApexUIOpts){0}, false);
+SinterUINode* sinter_ui_row(SinterUIContext* ctx, SinterUINode* const* kids, size_t n) {
+    return node_container((UiContext*)ctx, "hbox", kids, n, (SinterUIOpts){0}, false);
 }
 
 // a horizontal row of children with options
-ApexUINode* apex_ui_row_ex(ApexUIContext* ctx, ApexUINode* const* kids,
-                          size_t n, ApexUIOpts opts) {
+SinterUINode* sinter_ui_row_ex(SinterUIContext* ctx, SinterUINode* const* kids,
+                          size_t n, SinterUIOpts opts) {
     return node_container((UiContext*)ctx, "hbox", kids, n, opts, false);
 }
 
 // grid: composes the children row-major into `cols` equal-weight columns
-static ApexUINode* node_grid(UiContext* c, int cols,
-                             ApexUINode* const* kids, size_t n, ApexUIOpts opts) {
+static SinterUINode* node_grid(UiContext* c, int cols,
+                             SinterUINode* const* kids, size_t n, SinterUIOpts opts) {
     if (cols < 1) cols = 1;
     if (n == 0) return node_container(c, "hbox", NULL, 0, opts, false);
 
     size_t rows = (n + (size_t)cols - 1) / (size_t)cols;
-    ApexUINode** buf = (ApexUINode**)malloc(sizeof(ApexUINode*) *
+    SinterUINode** buf = (SinterUINode**)malloc(sizeof(SinterUINode*) *
                                             (rows + (size_t)cols));
     if (!buf) return NULL;
-    ApexUINode** col_kids = buf;                    // scratch: one column of kids
-    ApexUINode** col_nodes = buf + rows;            // the cols column handles
+    SinterUINode** col_kids = buf;                    // scratch: one column of kids
+    SinterUINode** col_nodes = buf + rows;            // the cols column handles
     int made = 0;
 
     for (int cix = 0; cix < cols; cix++) {
@@ -931,39 +931,39 @@ static ApexUINode* node_grid(UiContext* c, int cols,
         for (size_t i = (size_t)cix; i < n; i += (size_t)cols)
             if (kids[i] && IS_TABLE(kids[i]->descr)) col_kids[cnt++] = kids[i];
         col_nodes[made] = node_container(c, "vbox", cnt ? col_kids : NULL, cnt,
-                                         (ApexUIOpts){0}, true);
+                                         (SinterUIOpts){0}, true);
         if (!col_nodes[made]) { free(buf); return NULL; }
         made++;
     }
 
-    ApexUINode* row = node_container(c, "hbox", col_nodes, (size_t)made, opts, false);
+    SinterUINode* row = node_container(c, "hbox", col_nodes, (size_t)made, opts, false);
     free(buf);
     return row;
 }
 
 // a row-major grid laid out into `cols` equal-width columns
-ApexUINode* apex_ui_grid(ApexUIContext* ctx, int cols, ApexUINode* const* kids, size_t n) {
-    return node_grid((UiContext*)ctx, cols, kids, n, (ApexUIOpts){0});
+SinterUINode* sinter_ui_grid(SinterUIContext* ctx, int cols, SinterUINode* const* kids, size_t n) {
+    return node_grid((UiContext*)ctx, cols, kids, n, (SinterUIOpts){0});
 }
 
 // a row-major grid laid out into `cols` equal-width columns with options
-ApexUINode* apex_ui_grid_ex(ApexUIContext* ctx, int cols, ApexUINode* const* kids,
-                           size_t n, ApexUIOpts opts) {
+SinterUINode* sinter_ui_grid_ex(SinterUIContext* ctx, int cols, SinterUINode* const* kids,
+                           size_t n, SinterUIOpts opts) {
     return node_grid((UiContext*)ctx, cols, kids, n, opts);
 }
 
 // atomically commits a new tree from the given roots and releases every staged node
-void apex_ui_render(ApexUIContext* ctx, ApexUINode* const* roots, size_t n) {
+void sinter_ui_render(SinterUIContext* ctx, SinterUINode* const* roots, size_t n) {
     UiContext* c = (UiContext*)ctx;
     if (!c) return;
     if (!roots || n == 0) {                 // nothing to show: clear the window
-        apex_ui_clear(ctx);
+        sinter_ui_clear(ctx);
         return;
     }
     if (n == 1) {                           // single root: hand the descriptor
         Value d = (roots[0] && IS_TABLE(roots[0]->descr)) ? roots[0]->descr
                                                           : MAKE_NONE();
-        apex_ui_impl_render(c, 1, &d);       // impl retains heap-tagged trees
+        sinter_ui_impl_render(c, 1, &d);       // impl retains heap-tagged trees
     } else {                                // multiple roots: a 1-based array
         Table* arr = uival_table_create(n > 64 ? 64 : (int)n);
         if (!arr) { ui_nodes_release_all(c); return; }   // oom: keep the old tree
@@ -972,33 +972,33 @@ void apex_ui_render(ApexUIContext* ctx, ApexUINode* const* roots, size_t n) {
             if (roots[i] && IS_TABLE(roots[i]->descr))
                 uival_table_set_int(arr, m++, roots[i]->descr);
         Value v = MAKE_TABLE(arr);
-        apex_ui_impl_render(c, 1, &v);
+        sinter_ui_impl_render(c, 1, &v);
         uival_value_decref(v);
     }
     ui_nodes_release_all(c);                // the handles are consumed
 }
 
 // commits a single-root tree
-void apex_ui_render_one(ApexUIContext* ctx, ApexUINode* root) {
-    apex_ui_render(ctx, &root, 1);
+void sinter_ui_render_one(SinterUIContext* ctx, SinterUINode* root) {
+    sinter_ui_render(ctx, &root, 1);
 }
 
 // releases the staged nodes and the committed tree without rendering
-void apex_ui_clear(ApexUIContext* ctx) {
+void sinter_ui_clear(SinterUIContext* ctx) {
     UiContext* c = (UiContext*)ctx;
     if (!c) return;
     ui_nodes_release_all(c);                // drop staged handles
     Value none = MAKE_NONE();
-    apex_ui_impl_render(c, 1, &none);        // drop the committed tree
+    sinter_ui_impl_render(c, 1, &none);        // drop the committed tree
 }
 
 // an event handed to the handler: the wrapped table lives for the callback
-struct ApexUIEvent {
+struct SinterUIEvent {
     Value table;
 };
 
 // pumps the window once and hands every queued event to the handler in order
-void apex_ui_poll_events(ApexUIContext* ctx, ApexUIHandler handler, void* userdata) {
+void sinter_ui_poll_events(SinterUIContext* ctx, SinterUIHandler handler, void* userdata) {
     UiContext* c = (UiContext*)ctx;
     if (!c || !handler) return;
 
@@ -1006,14 +1006,14 @@ void apex_ui_poll_events(ApexUIContext* ctx, ApexUIHandler handler, void* userda
         rebuild_and_draw(c);                // honour a render() made before polling
 
     if (c->window)
-        apex_ui_pump(c);                     // translate native events into the queue
+        sinter_ui_pump(c);                     // translate native events into the queue
 
     UiEvent ue;
     while (ui_event_pop(c, &ue)) {
         Value tbl = ui_event_to_table(c, &ue);
         free(ue.str_value);                 // release the owned string payload
         if (IS_TABLE(tbl)) {
-            ApexUIEvent ev;
+            SinterUIEvent ev;
             ev.table = tbl;
             handler(&ev, userdata);         // framework owns the event
             uival_value_decref(tbl);
@@ -1026,29 +1026,29 @@ void apex_ui_poll_events(ApexUIContext* ctx, ApexUIHandler handler, void* userda
 }
 
 // reads a string field of the event table; borrowed pointer or null
-static const char* event_str_field(const ApexUIEvent* ev, const char* key) {
+static const char* event_str_field(const SinterUIEvent* ev, const char* key) {
     if (!ev || !key || !IS_TABLE(ev->table)) return NULL;
     const char* ptr;
     int len;
-    if (!apex_ui_table_get_string(ev->table, key, &ptr, &len)) return NULL;
+    if (!sinter_ui_table_get_string(ev->table, key, &ptr, &len)) return NULL;
     return ptr;
 }
 
 // event kind: "click", "change", "key", "close", ... or null
-const char* apex_ui_event_type(const ApexUIEvent* ev) {
+const char* sinter_ui_event_type(const SinterUIEvent* ev) {
     return event_str_field(ev, "type");
 }
 
 // identity (opts.id) of the widget that produced the event; "" when it has none
-const char* apex_ui_event_id(const ApexUIEvent* ev) {
+const char* sinter_ui_event_id(const SinterUIEvent* ev) {
     return event_str_field(ev, "key");      // the opts.id the widget was built with
 }
 
 // numeric field lookup; booleans read as 1.0 / 0.0, misses as 0.0
-double apex_ui_event_num(const ApexUIEvent* ev, const char* key) {
+double sinter_ui_event_num(const SinterUIEvent* ev, const char* key) {
     if (!ev || !key || !IS_TABLE(ev->table)) return 0.0;
-    apex_ui_value v;
-    if (!apex_ui_table_get_cstr(ev->table, key, &v)) return 0.0;
+    sinter_ui_value v;
+    if (!sinter_ui_table_get_cstr(ev->table, key, &v)) return 0.0;
     double r = 0.0;
     if (IS_NUMBER(v))      r = AS_NUMBER(v);
     else if (IS_BOOL(v))   r = AS_BOOL(v) ? 1.0 : 0.0;   // booleans read as 0 / 1
@@ -1057,7 +1057,7 @@ double apex_ui_event_num(const ApexUIEvent* ev, const char* key) {
 }
 
 // string field lookup; borrowed pointer, null on a miss
-const char* apex_ui_event_str(const ApexUIEvent* ev, const char* key) {
+const char* sinter_ui_event_str(const SinterUIEvent* ev, const char* key) {
     return event_str_field(ev, key);
 }
 
@@ -1187,31 +1187,31 @@ static Value ctor_icon_argv(int argc, Value* argv) {
 }
 
 // name-based dispatcher over the value layer ("ui.button", "ui.init", ...)
-bool apex_ui_call(ApexUIContext* ctx, const char* name,
-                 int argc, const apex_ui_value* args, apex_ui_value* result) {
+bool sinter_ui_call(SinterUIContext* ctx, const char* name,
+                 int argc, const sinter_ui_value* args, sinter_ui_value* result) {
     UiContext* c = (UiContext*)ctx;
     Value* argv = (Value*)args;
     Value r = MAKE_NONE();
 
     if (!name || !result) return false;
 
-    if (strcmp(name, "ui.key") == 0)               { r = (Value)apex_ui_key_constants(); }
-    else if (strcmp(name, "ui.init") == 0)         { r = (Value)apex_ui_init(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); }
-    else if (strcmp(name, "ui.shutdown") == 0)     { apex_ui_shutdown(ctx); r = MAKE_NONE(); }
-    else if (strcmp(name, "ui.render") == 0)       { apex_ui_render_value(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); r = MAKE_NONE(); }
-    else if (strcmp(name, "ui.next_event") == 0)   { r = (Value)apex_ui_next_event(ctx); }
-    else if (strcmp(name, "ui.run") == 0)          { return false; }  // needs a host callback: use apex_ui_run
+    if (strcmp(name, "ui.key") == 0)               { r = (Value)sinter_ui_key_constants(); }
+    else if (strcmp(name, "ui.init") == 0)         { r = (Value)sinter_ui_init(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); }
+    else if (strcmp(name, "ui.shutdown") == 0)     { sinter_ui_shutdown(ctx); r = MAKE_NONE(); }
+    else if (strcmp(name, "ui.render") == 0)       { sinter_ui_render_value(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); r = MAKE_NONE(); }
+    else if (strcmp(name, "ui.next_event") == 0)   { r = (Value)sinter_ui_next_event(ctx); }
+    else if (strcmp(name, "ui.run") == 0)          { return false; }  // needs a host callback: use sinter_ui_run
     else if (strcmp(name, "ui.set_title") == 0)    {
-        if (argc >= 1 && IS_STRING(argv[0])) apex_ui_set_title(ctx, AS_STRING(argv[0])->chars);
+        if (argc >= 1 && IS_STRING(argv[0])) sinter_ui_set_title(ctx, AS_STRING(argv[0])->chars);
         r = MAKE_NONE();
     }
-    else if (strcmp(name, "ui.window_size") == 0)  { r = (Value)apex_ui_window_size(ctx); }
-    else if (strcmp(name, "ui.open_file") == 0)    { r = (Value)apex_ui_open_file(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); }
-    else if (strcmp(name, "ui.open_folder") == 0)  { r = (Value)apex_ui_open_folder(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); }
+    else if (strcmp(name, "ui.window_size") == 0)  { r = (Value)sinter_ui_window_size(ctx); }
+    else if (strcmp(name, "ui.open_file") == 0)    { r = (Value)sinter_ui_open_file(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); }
+    else if (strcmp(name, "ui.open_folder") == 0)  { r = (Value)sinter_ui_open_folder(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); }
     else if (strcmp(name, "ui.save_as") == 0)      {
         if (argc >= 1 && IS_STRING(argv[0])) {
             StringObject* s = AS_STRING(argv[0]);
-            r = (Value)apex_ui_save_as(ctx, s->chars, s->length,
+            r = (Value)sinter_ui_save_as(ctx, s->chars, s->length,
                                       argc >= 2 ? argv[1] : MAKE_NONE());
         } else {
             r = MAKE_NONE();
@@ -1219,13 +1219,13 @@ bool apex_ui_call(ApexUIContext* ctx, const char* name,
     }
     else if (strcmp(name, "ui.fullscreen") == 0)   {
         bool want = (argc >= 1 && IS_BOOL(argv[0]))
-                        ? apex_ui_set_fullscreen(ctx, AS_BOOL(argv[0]))
-                        : apex_ui_toggle_fullscreen(ctx);
+                        ? sinter_ui_set_fullscreen(ctx, AS_BOOL(argv[0]))
+                        : sinter_ui_toggle_fullscreen(ctx);
         r = MAKE_BOOL(want);
     }
-    else if (strcmp(name, "ui.dialog") == 0)       { apex_ui_dialog(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); r = MAKE_NONE(); }
-    else if (strcmp(name, "ui.notification") == 0) { apex_ui_notification(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); r = MAKE_NONE(); }
-    else if (strcmp(name, "ui.menubar") == 0)      { apex_ui_menubar(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); r = MAKE_NONE(); }
+    else if (strcmp(name, "ui.dialog") == 0)       { sinter_ui_dialog(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); r = MAKE_NONE(); }
+    else if (strcmp(name, "ui.notification") == 0) { sinter_ui_notification(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); r = MAKE_NONE(); }
+    else if (strcmp(name, "ui.menubar") == 0)      { sinter_ui_menubar(ctx, argc >= 1 ? argv[0] : MAKE_NONE()); r = MAKE_NONE(); }
     else if (strcmp(name, "ui.context_menu") == 0) {
         if (argc < 1 || !IS_TABLE(argv[0])) {
             ui_context_menu_close(c);
@@ -1261,6 +1261,6 @@ bool apex_ui_call(ApexUIContext* ctx, const char* name,
 
     else { return false; }               // not a ui builtin
 
-    *result = (apex_ui_value)r;           // caller owns the reference
+    *result = (sinter_ui_value)r;           // caller owns the reference
     return true;
 }

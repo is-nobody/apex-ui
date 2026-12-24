@@ -1,6 +1,6 @@
 // source/ui_theme.h
-// Color and metric constants for the Apex UI theme
-// https://github.com/is-nobody/apex-ui
+// Color and metric constants for the Sinter UI theme
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_THEME_H

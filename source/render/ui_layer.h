@@ -1,6 +1,6 @@
 // source/render/ui_layer.h
 // Tweens and scaled layer compositing for UI animations
-// https://github.com/is-nobody/apex-ui
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_LAYER_H

@@ -1,6 +1,6 @@
 // source/core/ui_metrics.h
-// Timing measurement and debug instrumentation counters for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Timing measurement and debug instrumentation counters for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_METRICS_H
@@ -28,7 +28,7 @@ double ui_metrics_cost_estimate(void);
 // true once enough real frames have folded for the ewma to mean something
 bool ui_metrics_cost_ready(void);
 
-#ifdef APEXUI_ENABLE_METRICS
+#ifdef SINTERUI_ENABLE_METRICS
 
 // damage bookkeeping, called right after ui_damage_finalize
 void ui_metrics_damage(int rects, long area);
@@ -68,5 +68,5 @@ void ui_metrics_report(void);
 #define ui_metrics_forget_rect()              ((void)0)
 #define ui_metrics_report()         ((void)0)
 
-#endif // APEXUI_ENABLE_METRICS
+#endif // SINTERUI_ENABLE_METRICS
 #endif // UI_METRICS_H

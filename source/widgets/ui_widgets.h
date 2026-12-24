@@ -1,6 +1,6 @@
 // source/widgets/ui_widgets.h
-// Widget-specific declarations for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Widget-specific declarations for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_WIDGETS_H

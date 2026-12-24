@@ -1,6 +1,6 @@
 // source/platform/linux/ui_window_linux_filedialog.c
-// zenity / kdialog file and folder picker for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// zenity / kdialog file and folder picker for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef _WIN32

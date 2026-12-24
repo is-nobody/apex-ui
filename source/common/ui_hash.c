@@ -1,6 +1,6 @@
 // source/common/ui_hash.c
-// Hash utilities for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Hash utilities for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_hash.h"

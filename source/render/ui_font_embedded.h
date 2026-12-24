@@ -1,6 +1,6 @@
 // source/render/ui_font_embedded.h
-// Builtin Apex font data symbols for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Builtin Sinter font data symbols for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_FONT_EMBEDDED_H

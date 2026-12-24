@@ -1,6 +1,6 @@
 // source/platform/android/ui_window_android_filedialog.c
-// File picker stubs for the Apex UI library (android backend)
-// https://github.com/is-nobody/apex-ui
+// File picker stubs for the Sinter UI library (android backend)
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef __ANDROID__
@@ -12,7 +12,7 @@ char* ui_window_open_file(UiWindow* w, const char* title,
                           const char* default_path,
                           const UiFileFilter* filters) {
     (void)w; (void)title; (void)default_path; (void)filters;
-    __android_log_print(ANDROID_LOG_WARN, "apex-ui",
+    __android_log_print(ANDROID_LOG_WARN, "sinter-ui",
                         "file pickers are not supported on android");
     return NULL;
 }

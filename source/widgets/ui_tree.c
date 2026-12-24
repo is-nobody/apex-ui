@@ -1,6 +1,6 @@
 // source/widgets/ui_tree.c
 // Tree widget: descriptor flattening, hit testing, click handling, and rendering
-// https://github.com/is-nobody/apex-ui
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_widgets.h"

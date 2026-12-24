@@ -1,9 +1,9 @@
-// source/common/apex_ui_value.c
-// Self-contained nan-boxed value runtime for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// source/common/sinter_ui_value.c
+// Self-contained nan-boxed value runtime for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
-#include "apex_ui_value.h"
+#include "sinter_ui_value.h"
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -453,7 +453,7 @@ Value* uival_table_keys(Table* table, int* out_count) {
 }
 
 // returns current wall-clock time in seconds
-double apex_ui_now_seconds(void) {
+double sinter_ui_now_seconds(void) {
 #ifdef _WIN32
     struct _timeb tb;                                   // windows timeb
     _ftime(&tb);                                        // read wall clock
@@ -466,7 +466,7 @@ double apex_ui_now_seconds(void) {
 }
 
 // returns monotonic time in seconds; the source every animation clock uses
-double apex_ui_monotonic_seconds(void) {
+double sinter_ui_monotonic_seconds(void) {
 #ifdef _WIN32
     static LARGE_INTEGER freq;                          // qpc ticks per second
     LARGE_INTEGER c;

@@ -1,6 +1,6 @@
 // source/core/ui_state.c
-// Per-widget persistent state and animation clock for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Per-widget persistent state and animation clock for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_core.h"
@@ -157,7 +157,7 @@ bool ui_animating_main(UiContext* ctx) {
     }
     if (ui_menubar_animating(ctx)) return true;            // menu pop-in / pop-out
     // Notification popups are separate native windows, but their animation
-    // ticks are driven by apex_ui_pump. Keep the display-clock pacing armed
+    // ticks are driven by sinter_ui_pump. Keep the display-clock pacing armed
     // while any notification is moving instead of falling back to idle polling.
     for (int i = 0; i < ctx->notif_count; i++) {
         UiNotification* n = ctx->notifs[i];
@@ -185,7 +185,7 @@ void ui_tick(UiContext* ctx, double dt) {
 
     // tooltip: fire the pending timer, or drop a stale one
     {
-        double now = apex_ui_monotonic_seconds();
+        double now = sinter_ui_monotonic_seconds();
         if (ctx->tooltip_shown_id) {
             // a shown tooltip is only valid while its widget is alive and visible
             bool found = false;
@@ -236,7 +236,7 @@ void ui_tick(UiContext* ctx, double dt) {
     // ease every scroll offset toward its target with the closed-form trajectory
     {
         const double RATE = 28.0;                            // ~36 ms time constant
-        double now = apex_ui_monotonic_seconds();
+        double now = sinter_ui_monotonic_seconds();
         for (int i = 0; i < ctx->state.count; i++) {
             WidgetState* s = &ctx->state.entries[i];
             if (s->scroll_target != s->scroll_last_target) {
@@ -278,7 +278,7 @@ void ui_tick(UiContext* ctx, double dt) {
 
     // button and checkbox scale: quick dip on press, softer rise on hover and release
     {
-        double now = apex_ui_monotonic_seconds();
+        double now = sinter_ui_monotonic_seconds();
         for (int i = 0; i < ctx->pool_used; i++) {
             Widget* w = &ctx->pool[i];
             if (w->kind != WK_BUTTON && w->kind != WK_CHECKBOX) continue;
@@ -454,7 +454,7 @@ void ui_tick(UiContext* ctx, double dt) {
                 if (d->anim_t == 0.0) dialog_finish_close(ctx);  // fade done: emit + drop
             }
         } else if (d->anim_t < 1.0) {
-            double now = apex_ui_now_seconds();
+            double now = sinter_ui_now_seconds();
             if (d->open_started_at == 0.0) {
                 d->open_started_at = now;                        // anchor: don't advance yet
                 ctx->redraw_needed = true;                       // make the next tick soon

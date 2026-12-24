@@ -1,6 +1,6 @@
 // source/platform/macos/ui_window_macos_clipboard.c
-// NSPasteboard clipboard access for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// NSPasteboard clipboard access for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef __APPLE__

@@ -1,12 +1,12 @@
 // source/platform/linux/ui_window_linux.c
-// X11 window core: create/destroy/resize/framebuffer for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// X11 window core: create/destroy/resize/framebuffer for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef _WIN32
 #include "ui_window_linux.h"
 #include "ui_metrics.h"                       // present stopwatch, no-op in release
-#include "apex_ui_value.h"                      // monotonic clock for pacing
+#include "sinter_ui_value.h"                      // monotonic clock for pacing
 #include <sys/select.h>
 #include <sys/mman.h>
 #include <stdlib.h>
@@ -98,7 +98,7 @@ UiWindow* ui_window_create(int w, int h, const char* title, bool decorated) {
 
     // set WM_CLASS so GNOME Shell uses the title for the top bar text
     XClassHint class_hint;
-    class_hint.res_name  = (char*)"apex-ui";    // process/binary name
+    class_hint.res_name  = (char*)"sinter-ui";    // process/binary name
     class_hint.res_class = (char*)title;        // GNOME displays this in the top bar
     XSetClassHint(win->dpy, win->win, &class_hint);
     XSelectInput(win->dpy, win->win,
@@ -241,7 +241,7 @@ void ui_window_set_title(UiWindow* w, const char* t) {
     
     // update WM_CLASS dynamically
     XClassHint class_hint;
-    class_hint.res_name  = (char*)"apex-ui";
+    class_hint.res_name  = (char*)"sinter-ui";
     class_hint.res_class = (char*)t;
     XSetClassHint(w->dpy, w->win, &class_hint);
     
@@ -327,7 +327,7 @@ void ui_window_resize(UiWindow* w, int nw, int nh) {
 
 // records one present completion time for the interval estimator
 static void note_present_time(UiWindow* w) {
-    w->present_t[w->present_n % 8] = apex_ui_monotonic_seconds();
+    w->present_t[w->present_n % 8] = sinter_ui_monotonic_seconds();
     w->present_n++;
 }
 
@@ -468,7 +468,7 @@ void ui_window_present_rects(UiWindow* w, const int* quads, int n) {
 static bool xrandr_display_timing(UiWindow* w, double* out_period) {
     static double s_period = 0.0;                           // cached period
     static double s_queried = 0.0;                           // cache timestamp
-    double now = apex_ui_monotonic_seconds();
+    double now = sinter_ui_monotonic_seconds();
     if (s_period > 0.0 && now - s_queried < 2.0) {          // cheap safety net
         *out_period = s_period;
         return true;
@@ -739,7 +739,7 @@ UiWindow* ui_window_create_popup(int x, int y, int w, int h, const char* title) 
                     PropModeReplace, (const unsigned char*)ptitle, (int)strlen(ptitle));
 
     XClassHint class_hint;
-    class_hint.res_name  = (char*)"apex-ui";
+    class_hint.res_name  = (char*)"sinter-ui";
     class_hint.res_class = (char*)ptitle;
     XSetClassHint(win->dpy, win->win, &class_hint);
 

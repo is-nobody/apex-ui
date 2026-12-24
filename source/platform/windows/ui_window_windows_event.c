@@ -1,13 +1,13 @@
 // source/platform/windows/ui_window_windows_event.c
-// Win32 window procedure + event polling for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Win32 window procedure + event polling for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef _WIN32
 
 #include "ui_window_windows.h"
 #include "ui_theme.h"
-#include "apex_ui_value.h"                      // monotonic clock for pacing
+#include "sinter_ui_value.h"                      // monotonic clock for pacing
 #include <string.h>
 #include <stdint.h>
 
@@ -344,7 +344,7 @@ static HANDLE pace_timer(void) {
 bool ui_window_wait_until(UiWindow* w, double deadline) {
     if (w->pending_set) return true;                    // already have an event
     HANDLE timer = pace_timer();
-    double now = apex_ui_monotonic_seconds();
+    double now = sinter_ui_monotonic_seconds();
     while (now < deadline) {
         double remaining = deadline - now;
         if (timer) {                                     // timer + input, waited together
@@ -366,7 +366,7 @@ bool ui_window_wait_until(UiWindow* w, double deadline) {
         MSG probe;
         if (w->pending_set) return true;                // window procedure produced one
         if (PeekMessageW(&probe, w->hwnd, 0, 0, PM_NOREMOVE)) return true;  // queue holds one
-        now = apex_ui_monotonic_seconds();
+        now = sinter_ui_monotonic_seconds();
     }
     return w->pending_set;                               // deadline passed
 }

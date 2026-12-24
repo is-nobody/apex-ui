@@ -1,6 +1,6 @@
 // source/platform/linux/ui_window_linux.h
-// Internal X11 backend declarations for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Internal X11 backend declarations for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_WINDOW_LINUX_H

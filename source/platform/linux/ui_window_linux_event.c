@@ -1,11 +1,11 @@
 // source/platform/linux/ui_window_linux_event.c
-// X11 event polling and key translation for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// X11 event polling and key translation for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef _WIN32
 #include "ui_window_linux.h"
-#include "apex_ui_value.h"                      // monotonic clock for pacing
+#include "sinter_ui_value.h"                      // monotonic clock for pacing
 #include <sys/select.h>
 #include <time.h>                               // nanosleep pacing steps
 #include <stdlib.h>
@@ -28,7 +28,7 @@ bool ui_window_wait_until(UiWindow* w, double deadline) {
     if (XPending(w->dpy)) return true;                   // events already queued
     int fd = ConnectionNumber(w->dpy);                   // the x connection fd
 
-    double now = apex_ui_monotonic_seconds();
+    double now = sinter_ui_monotonic_seconds();
     while (now < deadline) {
         double remaining = deadline - now;
         if (remaining > 0.0015) {                         // normal wait until close
@@ -42,7 +42,7 @@ bool ui_window_wait_until(UiWindow* w, double deadline) {
             nanosleep(&ts, NULL);
         }
         if (XPending(w->dpy)) return true;               // poll the queue each step
-        now = apex_ui_monotonic_seconds();
+        now = sinter_ui_monotonic_seconds();
     }
     return XPending(w->dpy) > 0;                          // deadline passed
 }
@@ -168,7 +168,7 @@ bool ui_window_poll(UiWindow* w, UiWinEvent* out) {
 
                 KeySym ks = XLookupKeysym(&e.xkey, 0);   // fallback: ascii only
                 char buf[8] = {0}; int len = 0;
-                out->key = map_key(ks, buf, &len);       // translate to apex keycode
+                out->key = map_key(ks, buf, &len);       // translate to sinter keycode
                 if (len) { memcpy(out->utf8, buf, len); out->utf8_len = len; }
                 else out->utf8_len = 0;
                 out->kind = UW_EV_KEYDOWN;

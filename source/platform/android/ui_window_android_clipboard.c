@@ -1,6 +1,6 @@
 // source/platform/android/ui_window_android_clipboard.c
-// System clipboard exchange for the Apex UI library (android backend)
-// https://github.com/is-nobody/apex-ui
+// System clipboard exchange for the Sinter UI library (android backend)
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef __ANDROID__

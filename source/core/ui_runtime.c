@@ -1,6 +1,6 @@
 // source/core/ui_runtime.c
-// Message loop and builtin entry points for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Message loop and builtin entry points for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_core.h"
@@ -48,7 +48,7 @@ static void ui_pace_phase_slew(UiContext* ctx, double last_vsync) {
 
 // re-queries the display period and phase from the backend when stale
 static void ui_pace_refresh(UiContext* ctx) {
-    double now = apex_ui_monotonic_seconds();
+    double now = sinter_ui_monotonic_seconds();
     if (ctx->pace_period_valid && now - ctx->pace_period_at < UI_PACE_REQUERY_SEC)
         return;                                          // queried recently enough
     ctx->pace_period_at = now;
@@ -79,7 +79,7 @@ static void ui_pace_refresh(UiContext* ctx) {
 
 // deadline of the work for the next display slot
 static double ui_pace_next_deadline(UiContext* ctx) {
-    double now = apex_ui_monotonic_seconds();
+    double now = sinter_ui_monotonic_seconds();
     double period = ui_pace_period(ctx);
     double slot_time;
     if (ctx->pace_phase_known) {                        // closed loop: anchor grid
@@ -294,7 +294,7 @@ void rebuild_and_draw(UiContext* ctx) {
 
     // snapshot the freshly laid-out tree, diff against the previous frame to compute damage
     ui_snapshot_capture(ctx, ctx->root);
-#ifdef APEXUI_ENABLE_METRICS
+#ifdef SINTERUI_ENABLE_METRICS
     for (int i = 0; i < ctx->snap_cur.count; i++) {                  // blit invariant
         WidgetSnapshot* e = &ctx->snap_cur.entries[i];
         ui_metrics_check_rect(e->id, e->x, e->y, e->w, e->h);
@@ -473,13 +473,13 @@ void ui_window_paint_cb(void* user, int w, int h) {
 }
 
 // pumps the window event loop once, returning true if events were queued
-bool apex_ui_pump(UiContext* ctx) {
+bool sinter_ui_pump(UiContext* ctx) {
     if (!ctx->window) return false;                               // no window: nothing to pump
 
     // advance animated state first, before any early return; the monotonic
     // clock feeds dt so ntp adjustments cannot warp the animation
     static double s_last_tick = 0.0;                              // previous monotonic reading
-    double now = apex_ui_monotonic_seconds();
+    double now = sinter_ui_monotonic_seconds();
     double dt = now - s_last_tick;
     s_last_tick = now;
     if (dt < 0.0) dt = 0.0;                                       // clock went backwards
@@ -515,7 +515,7 @@ bool apex_ui_pump(UiContext* ctx) {
             // the response still rides this slot boundary
         }
         // the wait is over and the slot's production window opens here
-        ctx->pace_work_t0 = apex_ui_monotonic_seconds();
+        ctx->pace_work_t0 = sinter_ui_monotonic_seconds();
         // the error is measured against the deadline, not the slot
         double error = ctx->pace_work_t0 - deadline;
         ui_metrics_slot(error);                                 // slot bookkeeping
@@ -542,7 +542,7 @@ bool apex_ui_pump(UiContext* ctx) {
     // deliver a single ev_resize after the user has stopped dragging
     #define RESIZE_DEBOUNCE_SEC 0.08
     if (ctx->pending_resize &&
-        apex_ui_monotonic_seconds() - ctx->pending_resize_at > RESIZE_DEBOUNCE_SEC) {
+        sinter_ui_monotonic_seconds() - ctx->pending_resize_at > RESIZE_DEBOUNCE_SEC) {
         UiEvent ev; memset(&ev, 0, sizeof(ev));
         ev.kind      = EV_RESIZE;
         ev.num_value = (double)ctx->pending_resize_w;
@@ -585,7 +585,7 @@ void ui_ime_sync(UiContext* ctx) {
 }
 
 // builtin: creates the native window if not already open
-Value apex_ui_impl_init(UiContext* ctx, int argc, Value* argv) {
+Value sinter_ui_impl_init(UiContext* ctx, int argc, Value* argv) {
     if (ctx->window) return MAKE_BOOL(true);                      // already initialised
     int w = 640, h = 480;                                         // default window size
     int min_w = UI_MIN_W, min_h = UI_MIN_H;                       // default minimum size
@@ -600,7 +600,7 @@ Value apex_ui_impl_init(UiContext* ctx, int argc, Value* argv) {
         min_w = (int)ui_table_get_num(ctx, t, "min_width",  UI_MIN_W);  // minimum width
         min_h = (int)ui_table_get_num(ctx, t, "min_height", UI_MIN_H);  // minimum height
     }
-    const char* use_title = title ? title : "Apex UI";            // fall back to default title
+    const char* use_title = title ? title : "Sinter UI";            // fall back to default title
     #ifdef __ANDROID__
         chrome = false;
     #endif
@@ -624,7 +624,7 @@ Value apex_ui_impl_init(UiContext* ctx, int argc, Value* argv) {
 }
 
 // builtin: records the current widget tree descriptor for the next repaint
-Value apex_ui_impl_render(UiContext* ctx, int argc, Value* argv) {
+Value sinter_ui_impl_render(UiContext* ctx, int argc, Value* argv) {
     if (ctx->has_tree && (ctx->last_tree & QNAN) == QNAN)
         uival_value_decref(ctx->last_tree);                             // release previous tree reference
     if (argc >= 1 && (argv[0] & QNAN) == QNAN) {                  // new tree is heap-tagged
@@ -640,7 +640,7 @@ Value apex_ui_impl_render(UiContext* ctx, int argc, Value* argv) {
 }
 
 // builtin: blocks until an event is available, returns it as a table
-Value apex_ui_impl_next_event(UiContext* ctx, int argc, Value* argv) {
+Value sinter_ui_impl_next_event(UiContext* ctx, int argc, Value* argv) {
     (void)argc; (void)argv;                                       // no arguments
     if (!ctx->window) return MAKE_NONE();                         // no window: nothing to wait on
 
@@ -659,7 +659,7 @@ Value apex_ui_impl_next_event(UiContext* ctx, int argc, Value* argv) {
                 synth = ui_scroll_synth_frame(ctx);
             if (synth == 0) rebuild_and_draw(ctx);     // repaint if requested
         }
-        apex_ui_pump(ctx);                                                // drain native events
+        sinter_ui_pump(ctx);                                                // drain native events
         if (ctx->queue.count > 0) break;                          // event arrived
         if (++safety > 5000) break;                               // give up after too many empty spins
     }
@@ -676,14 +676,14 @@ Value apex_ui_impl_next_event(UiContext* ctx, int argc, Value* argv) {
 }
 
 // drive the message loop with batched repaints, delegating events to a host callback
-void ui_run_loop(UiContext* ctx, apex_ui_run_fn fn, void* user) {
+void ui_run_loop(UiContext* ctx, sinter_ui_run_fn fn, void* user) {
     if (!ctx->window) return;                         // no window: nothing to run
     if (!fn) return;                                  // callback required
 
     if (ctx->redraw_needed) rebuild_and_draw(ctx);    // honour a pre-render tree
 
     while (!ctx->quit_requested && ui_window_is_open(ctx->window)) {
-        apex_ui_pump(ctx);                                    // block, drain native events
+        sinter_ui_pump(ctx);                                    // block, drain native events
 
         bool rebuilt = false;                         // did any callback return a tree?
         bool had_events = ctx->queue.count > 0;       // input arrived this slot
@@ -698,7 +698,7 @@ void ui_run_loop(UiContext* ctx, apex_ui_run_fn fn, void* user) {
             free(ev.str_value);                       // release the event's owned string
 
             // the callback owns the returned tree table (or none)
-            Value result = (Value)fn(user, (apex_ui_value)ev_tbl);
+            Value result = (Value)fn(user, (sinter_ui_value)ev_tbl);
             uival_value_decref(ev_tbl);                     // release our local reference
 
             if (IS_TABLE(result)) {                   // callback staged a new tree
@@ -719,7 +719,7 @@ void ui_run_loop(UiContext* ctx, apex_ui_run_fn fn, void* user) {
 
         if (rebuilt || ctx->redraw_needed) {          // one paint per batch
             // during a resize burst, an rbd that is not backed by a queue event
-            bool recently_resized = (apex_ui_monotonic_seconds() - ctx->last_resize_at) < 0.050;
+            bool recently_resized = (sinter_ui_monotonic_seconds() - ctx->last_resize_at) < 0.050;
             bool skip = (!rebuilt &&
                          recently_resized &&
                          ctx->last_rbd_w == ctx->win_w &&
@@ -740,7 +740,7 @@ void ui_run_loop(UiContext* ctx, apex_ui_run_fn fn, void* user) {
 }
 
 // builtin: destroys the native window and marks the context as shut down
-Value apex_ui_impl_shutdown(UiContext* ctx, int argc, Value* argv) {
+Value sinter_ui_impl_shutdown(UiContext* ctx, int argc, Value* argv) {
     (void)argc; (void)argv;                                       // no arguments
     if (ctx->context_menu.active) ui_context_menu_close(ctx);     // drop any open menu first
     free(ctx->dlg_base);                                          // release the fade base cache
@@ -759,7 +759,7 @@ Value apex_ui_impl_shutdown(UiContext* ctx, int argc, Value* argv) {
 }
 
 // builtin: sets the native window title
-Value apex_ui_impl_set_title(UiContext* ctx, int argc, Value* argv) {
+Value sinter_ui_impl_set_title(UiContext* ctx, int argc, Value* argv) {
     if (!ctx->window) return MAKE_NONE();                         // no window: no-op
     if (argc >= 1 && IS_STRING(argv[0])) {                        // only string titles are applied
         const char* s = AS_STRING(argv[0])->chars;
@@ -774,7 +774,7 @@ Value apex_ui_impl_set_title(UiContext* ctx, int argc, Value* argv) {
 }
 
 // builtin: returns the current window size as a {w, h} table
-Value apex_ui_impl_window_size(UiContext* ctx, int argc, Value* argv) {
+Value sinter_ui_impl_window_size(UiContext* ctx, int argc, Value* argv) {
     (void)argc; (void)argv;                                       // no arguments
     Table* t = uival_table_create(4);                                   // small result table
     Value k, v;
@@ -841,7 +841,7 @@ static void free_picker_opts(char* title, char* def,
 }
 
 // builtin: ui.open_file(opts?) — native "open file" dialog
-Value apex_ui_impl_open_file(UiContext* ctx, int argc, Value* argv) {
+Value sinter_ui_impl_open_file(UiContext* ctx, int argc, Value* argv) {
     if (!ctx->window) return MAKE_NONE();                 // no native window: nothing to anchor to
 
     char* title = NULL;
@@ -860,7 +860,7 @@ Value apex_ui_impl_open_file(UiContext* ctx, int argc, Value* argv) {
 }
 
 // builtin: ui.open_folder(opts?) — native "open folder" dialog
-Value apex_ui_impl_open_folder(UiContext* ctx, int argc, Value* argv) {
+Value sinter_ui_impl_open_folder(UiContext* ctx, int argc, Value* argv) {
     if (!ctx->window) return MAKE_NONE();
 
     char* title = NULL;
@@ -889,7 +889,7 @@ static bool save_write_file(const char* path, const char* content, int len) {
 }
 
 // builtin: ui.save_as(content, opts?) — native "save file" dialog + write
-Value apex_ui_impl_save_as(UiContext* ctx, int argc, Value* argv) {
+Value sinter_ui_impl_save_as(UiContext* ctx, int argc, Value* argv) {
     if (!ctx->window) return MAKE_NONE();                 // no native window: nothing to anchor to
 
     if (argc < 1 || !IS_STRING(argv[0])) return MAKE_NONE();  // content must be a string
@@ -919,7 +919,7 @@ Value apex_ui_impl_save_as(UiContext* ctx, int argc, Value* argv) {
 }
 
 // builtin: ui.fullscreen(opts?) — toggle or set the window's fullscreen state
-Value apex_ui_impl_fullscreen(UiContext* ctx, int argc, Value* argv) {
+Value sinter_ui_impl_fullscreen(UiContext* ctx, int argc, Value* argv) {
     if (!ctx->window) return MAKE_BOOL(false);            // no window: nothing to do
 
     bool want = !ui_window_is_fullscreen(ctx->window);    // default: flip the current state

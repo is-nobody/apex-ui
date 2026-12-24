@@ -1,6 +1,6 @@
 // source/core/ui_metrics.c
-// Timing measurement and debug instrumentation counters for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Timing measurement and debug instrumentation counters for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_metrics.h"
@@ -32,13 +32,13 @@ static double ui_metrics_now(void) {
 #endif
 }
 
-#ifdef APEXUI_ENABLE_METRICS
+#ifdef SINTERUI_ENABLE_METRICS
 #include <stdio.h>                             // per-frame / aggregate report lines
 #include <stdlib.h>                            // getenv for the per-frame flag
 #include <string.h>                            // strcmp for the per-frame flag
 
 // one line per frame when this env var is set; aggregates otherwise
-#define UI_METRICS_PERFRAME_ENV "APEXUI_METRICS_PERFRAME"
+#define UI_METRICS_PERFRAME_ENV "SINTERUI_METRICS_PERFRAME"
 
 // frames between aggregate reports (~1 s at 60 hz)
 #define UI_METRICS_REPORT_FRAMES 120
@@ -77,7 +77,7 @@ static struct {
 // reads the env var once, on the first frame
 static void ui_metrics_lazy_init(void);
 
-#endif // APEXUI_ENABLE_METRICS
+#endif // SINTERUI_ENABLE_METRICS
 
 // cost measurement state, the part release builds keep because the pacing deadline
 static struct {
@@ -94,7 +94,7 @@ static struct {
 // starts the frame stopwatch
 void ui_metrics_begin_frame(void) {
     g_cost.frame_start = ui_metrics_now();
-#ifdef APEXUI_ENABLE_METRICS
+#ifdef SINTERUI_ENABLE_METRICS
     ui_metrics_lazy_init();
 #endif
 }
@@ -110,7 +110,7 @@ void ui_metrics_frame_anchor(double t0) {
 // frame class accounting: 0 real, 1 synthesized, 2 skipped
 void ui_metrics_frame_class(int cls) {
     g_cost.frame_real = (cls == 0);
-#ifdef APEXUI_ENABLE_METRICS
+#ifdef SINTERUI_ENABLE_METRICS
     if (cls == 0)      g_metrics.real_frames++;
     else if (cls == 1) g_metrics.synth_frames++;
     else               g_metrics.skipped_slots++;
@@ -125,11 +125,11 @@ void ui_metrics_end_frame(void) {
         g_cost.real_ewma += (dt - g_cost.real_ewma) * UI_METRICS_ALPHA;
         g_cost.real_samples++;
     }
-#ifdef APEXUI_ENABLE_METRICS
+#ifdef SINTERUI_ENABLE_METRICS
     g_metrics.frames++;
     if (g_metrics.per_frame) {
         fprintf(stderr,
-                "[apex-ui] frame %llu (%.2fms): render %.2fms present %.2fms "
+                "[sinter-ui] frame %llu (%.2fms): render %.2fms present %.2fms "
                 "damage %d/%ldpx glyphs %llu fill %lld copy %lld\n",
                 (unsigned long long)g_metrics.frames,
                 dt * 1e3,
@@ -153,7 +153,7 @@ void ui_metrics_render_end(void) {
     double dt = ui_metrics_now() - g_cost.render_start;
     g_cost.render_ewma += (dt - g_cost.render_ewma) * UI_METRICS_ALPHA;
     g_cost.samples++;                                // one more phase measured
-#ifdef APEXUI_ENABLE_METRICS
+#ifdef SINTERUI_ENABLE_METRICS
     g_metrics.render_ring[g_metrics.ring_next % UI_METRICS_WINDOW] = dt;
 #endif
 }
@@ -167,7 +167,7 @@ void ui_metrics_present_begin(void) {
 void ui_metrics_present_end(void) {
     double dt = ui_metrics_now() - g_cost.present_start;
     g_cost.present_ewma += (dt - g_cost.present_ewma) * UI_METRICS_ALPHA;
-#ifdef APEXUI_ENABLE_METRICS
+#ifdef SINTERUI_ENABLE_METRICS
     g_metrics.present_ring[g_metrics.ring_next % UI_METRICS_WINDOW] = dt;
     g_metrics.ring_next++;
 #endif
@@ -184,7 +184,7 @@ bool ui_metrics_cost_ready(void) {
     return g_cost.real_samples >= UI_METRICS_WARMUP;
 }
 
-#ifdef APEXUI_ENABLE_METRICS
+#ifdef SINTERUI_ENABLE_METRICS
 
 // reads the per-frame env var once, on the first frame
 static void ui_metrics_lazy_init(void) {
@@ -241,7 +241,7 @@ void ui_metrics_check_rect(uint64_t id, int x, int y, int w, int h) {
     const int* r = g_metrics.expect_rect;
     if (r[0] != x || r[1] != y || r[2] != w || r[3] != h) {
         fprintf(stderr,
-                "[apex-ui] metrics: blit invariant failed for widget %llu: "
+                "[sinter-ui] metrics: blit invariant failed for widget %llu: "
                 "blit (%d,%d,%d,%d) vs snapshot (%d,%d,%d,%d)\n",
                 (unsigned long long)id, r[0], r[1], r[2], r[3], x, y, w, h);
         g_metrics.invariant_failed = true;
@@ -282,7 +282,7 @@ void ui_metrics_report(void) {
     uint64_t frames = g_metrics.frames - g_metrics.frames_last_report;
     double fps = frames / dt;
     fprintf(stderr,
-            "[apex-ui] %llu frames (%.1f fps): real %llu synth %llu skip %llu | "
+            "[sinter-ui] %llu frames (%.1f fps): real %llu synth %llu skip %llu | "
             "render %.2f/%.2fms present %.2f/%.2fms | damage %ldpx in %d rects | "
             "glyphs %llu fill %lldk copy %lldk | slots %llu late %llu | inv %s\n",
             (unsigned long long)g_metrics.frames, fps,
@@ -301,10 +301,10 @@ void ui_metrics_report(void) {
     g_metrics.t_last_report      = now;
     g_metrics.invariant_failed   = false;
     if (g_metrics.slot_err_n > 0)
-        fprintf(stderr, "[apex-ui] mean slot error %.2fms\n",
+        fprintf(stderr, "[sinter-ui] mean slot error %.2fms\n",
                 (g_metrics.slot_err_sum / g_metrics.slot_err_n) * 1e3);
     g_metrics.slot_err_sum = 0;
     g_metrics.slot_err_n   = 0;
 }
 
-#endif // APEXUI_ENABLE_METRICS
+#endif // SINTERUI_ENABLE_METRICS

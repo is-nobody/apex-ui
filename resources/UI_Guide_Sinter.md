@@ -1,9 +1,9 @@
-# Apex UI Guide for Apex (27.03)
-The `ui` module lets you build native desktop applications in Apex: a real OS window with widgets, menus, dialogs, notifications and file pickers. Everything is drawn by [Apex UI](https://github.com/is-nobody/apex-ui) on top of a thin per-platform window backend.
+# Sinter UI Guide for Sinter (27.03)
+The `ui` module lets you build native desktop applications in Sinter: a real OS window with widgets, menus, dialogs, notifications and file pickers. Everything is drawn by [Sinter UI](https://github.com/is-nobody/sinter-ui) on top of a thin per-platform window backend.
 
-This document is for people who know Apex basics (tables, functions, `if`, `for`, `import`) and have not used this UI library yet. It first teaches how the pieces fit together, then describes every function.
+This document is for people who know Sinter basics (tables, functions, `if`, `for`, `import`) and have not used this UI library yet. It first teaches how the pieces fit together, then describes every function.
 
-Two Apex rules matter in all the examples: dot access works only on modules (`ui.button`), so table fields are read and written with brackets (`ev["key"]`), and conditions must be comparisons (`if flag == true`).
+Two Sinter rules matter in all the examples: dot access works only on modules (`ui.button`), so table fields are read and written with brackets (`ev["key"]`), and conditions must be comparisons (`if flag == true`).
 
 ## Table of Contents
 - **Concepts:** [Hello World](#hello-world) · [The Model](#the-model) · [Passing Options](#passing-options) · [Events](#events) · [Common Options](#common-options) · [Identity and State](#identity-and-state)
@@ -16,9 +16,9 @@ Two Apex rules matter in all the examples: dot access works only on modules (`ui
 
 # Concepts
 ## Hello World
-Create `hello.apex`:
+Create `hello.sinter`:
 
-```apex
+```sinter
 import ui
 
 function on_event(ev)
@@ -32,7 +32,7 @@ ui.run(on_event)
 Run it:
 
 ```
-apex hello.apex
+sinter hello.sinter
 ```
 
 A window opens and shows the text. Line by line:
@@ -54,7 +54,7 @@ The root passed to `ui.render` may be one descriptor or an array of descriptors.
 
 Think of it as `view = f(state)`. Your data lives in your own variables, a function turns that data into a tree, and event handling changes the data. Here is the whole cycle in a counter:
 
-```apex
+```sinter
 import ui
 
 state = []
@@ -89,7 +89,7 @@ ui.run(on_event)
 ## Passing Options
 Every option has a default. Build an options table and set the fields you need:
 
-```apex
+```sinter
 o = []
 o["key"] = "save"
 o["width"] = 120
@@ -98,7 +98,7 @@ b = ui.button("Save", o)
 
 A small helper keeps views short:
 
-```apex
+```sinter
 function keyed(key)
     o = []
     o["key"] = key
@@ -109,7 +109,7 @@ Most `ui` functions return `none` on error. `ui.init` and `ui.fullscreen` return
 
 With that helper, a toolbar that pushes its button to the right looks like this:
 
-```apex
+```sinter
 bar = ui.hbox([
     ui.text("Status: ready"),
     ui.spacer(),
@@ -122,7 +122,7 @@ The examples below use `keyed` without defining it again.
 ## Events
 An event is a table describing one thing the user did. A typical handler checks what happened (`type`), then which widget it came from (`key`):
 
-```apex
+```sinter
 function on_event(ev)
     if ev["type"] == "click" and ev["key"] == "save"
         ui.set_title("Saved")
@@ -216,7 +216,7 @@ So for a text field you can simply record `ev["value"]` and return `none`. There
 ## ui.init(opts?)
 Opens the window. Call it before rendering. Returns `true` on success, also if the window is already open.
 
-```apex
+```sinter
 o = []
 o["title"] = "My App"
 o["width"] = 800
@@ -228,19 +228,19 @@ ok = ui.init(o)
 
 | Option       | Default     | Meaning |
 |--------------|-------------|---------|
-| `title`      | `"Apex UI"` | Window title |
+| `title`      | `"Sinter UI"` | Window title |
 | `width`      | 640         | Initial width |
 | `height`     | 480         | Initial height |
 | `min_width`  | 150         | Minimum width |
 | `min_height` | 34          | Minimum height |
-| `titlebar`   | true        | Use the Apex UI titlebar; `false` uses the system frame. Always off on Android |
+| `titlebar`   | true        | Use the Sinter UI titlebar; `false` uses the system frame. Always off on Android |
 
 ## ui.shutdown()
 Closes the window. A running `ui.run` returns.
 
 Typical use is a Quit button:
 
-```apex
+```sinter
 function on_event(ev)
     if ev["type"] == "click" and ev["key"] == "quit"
         ui.shutdown()
@@ -252,7 +252,7 @@ Sets the window title. Call it after `ui.init`.
 
 Use it to show the current document or status:
 
-```apex
+```sinter
 ui.set_title("notes.txt - My App")
 ```
 
@@ -261,7 +261,7 @@ Returns a table with `w` and `h`.
 
 Read it after a `resize` event if your layout depends on the size:
 
-```apex
+```sinter
 size = ui.window_size()
 width = size["w"]
 height = size["h"]
@@ -270,7 +270,7 @@ height = size["h"]
 ## ui.fullscreen(enable?)
 With a boolean, sets fullscreen on or off; without one, toggles it. Returns the resulting state.
 
-```apex
+```sinter
 state = ui.fullscreen()        // toggle
 state = ui.fullscreen(true)    // on
 state = ui.fullscreen(false)   // off
@@ -281,7 +281,7 @@ Sets the tree to display. The argument is required; `ui.render(none)` clears the
 
 You call it once before the loop to show the first screen. Inside `ui.run`, returning a tree does the same thing.
 
-```apex
+```sinter
 ui.render(ui.vbox([
     ui.heading("Settings"),
     ui.button("Close", keyed("close"))
@@ -296,7 +296,7 @@ This is the recommended way to run an app, because the library owns the loop and
 ## ui.next_event()
 The manual alternative to `ui.run`: blocks until the next event and returns it. It can return `none`. Do not mix it with `ui.run`. Use it when you want to own the loop. After handling an event, call `ui.render` yourself if the screen should change.
 
-```apex
+```sinter
 import ui
 
 ui.init()
@@ -319,7 +319,7 @@ A line of body text.
 
 Use it for labels and to display values with string interpolation. It sends no events you normally need.
 
-```apex
+```sinter
 name = "Ann"
 greeting = ui.text("Hello, {name}")
 ```
@@ -329,7 +329,7 @@ Larger heading text.
 
 Use it for page and section titles.
 
-```apex
+```sinter
 title = ui.heading("Dashboard")
 ```
 
@@ -338,7 +338,7 @@ A push button. Emits `click`.
 
 Give it a `key` and check for that key in your handler. Add `icon` to draw a glyph to the left of the label.
 
-```apex
+```sinter
 o = keyed("save")
 o["icon"] = "download"
 o["tooltip"] = "Save the file"
@@ -350,7 +350,7 @@ save = ui.button("Save", o)
 
 The checkbox shows what you pass in, so store the new value and rebuild, otherwise it will not visibly change.
 
-```apex
+```sinter
 state = []
 state["dark"] = false
 
@@ -369,7 +369,7 @@ A single-line text field. The first argument is the **current text**, not a plac
 
 Record the text as the user types; the field keeps its own content and caret.
 
-```apex
+```sinter
 state = []
 state["name"] = ""
 
@@ -392,7 +392,7 @@ A multi-line text field. Enter inserts a new line.
 
 It works like `ui.input`: `change` events carry the whole text. This one is a small editor with line numbers:
 
-```apex
+```sinter
 o = keyed("editor")
 o["rows"] = 12
 o["gutter"] = true
@@ -404,7 +404,7 @@ A numeric field with step controls. Options: `min`, `max`, `step` (default 1). T
 
 Typing and stepping report differently (see [Events](#events)), so convert with `number(ev["value"])` and match on `ev["key"]`. Limits are applied when stepping; validate typed values yourself.
 
-```apex
+```sinter
 o = keyed("port")
 o["min"] = 1
 o["max"] = 65535
@@ -416,7 +416,7 @@ port = ui.number_input(8080, o)
 
 Click it to open the list, then click an option.
 
-```apex
+```sinter
 size = ui.dropdown("Medium", ["Small", "Medium", "Large"], keyed("size"))
 ```
 
@@ -435,7 +435,7 @@ Draws a built-in glyph, which can act as a small icon button if you give it a ke
 | `check` | `done`, `ok` | `warning` | `alert` |
 | `close` | `x`, `cancel` | `plus` | `add` |
 
-```apex
+```sinter
 row = ui.hbox([
     ui.icon("lightning", 32),
     ui.icon("home", keyed("home")),
@@ -446,7 +446,7 @@ row = ui.hbox([
 ## ui.icon_names()
 Returns the 18 canonical icon names. They are currently stored at indices 2–19 rather than 1–18, so loop over the table with `for name in names` instead of indexing it.
 
-```apex
+```sinter
 names = ui.icon_names()
 icons = []
 i = 1
@@ -461,14 +461,14 @@ A horizontal rule.
 
 Use it to divide sections:
 
-```apex
+```sinter
 box = ui.vbox([ui.text("Above"), ui.separator(), ui.text("Below")])
 ```
 
 ## ui.spacer(size?, opts?)
 A spacer is empty room between widgets. Without arguments, it is a flexible gap (`weight = 1`) that pushes siblings apart. A number sets a fixed **width**, for use in an `hbox`. For a fixed vertical gap, use the `height` option:
 
-```apex
+```sinter
 o = []
 o["height"] = 24
 gap = ui.spacer(none, o)
@@ -486,7 +486,7 @@ gap = ui.spacer(none, o)
 
 Use it to show rows of data.
 
-```apex
+```sinter
 price = []
 price["label"] = "Price"
 price["align"] = "end"
@@ -509,9 +509,9 @@ Events use the **node's** key, so give every node a unique one. A leaf sends `cl
 
 A tree shows nested data such as folders. This example keeps the open state in the node itself:
 
-```apex
+```sinter
 file = []
-file["label"] = "main.apex"
+file["label"] = "main.sinter"
 file["key"] = "main"
 
 folder = []
@@ -544,7 +544,7 @@ Your code applies every change (select, add, close, move) to its own tab list. S
 
 A minimal two-page layout without closing or adding:
 
-```apex
+```sinter
 one = []
 one["label"] = "General"
 one["key"] = "general"
@@ -579,7 +579,7 @@ A bar with a `left` and a `right` item array. Each item is a table with `text` (
 
 The status bar is an ordinary widget: place it last in a full-height `vbox`, after a child with `weight = 1`.
 
-```apex
+```sinter
 item = []
 item["text"] = "Ready"
 item["key"] = "state"
@@ -605,7 +605,7 @@ Cross-axis alignment is set on each child with `align`.
 ## ui.vbox(children, opts?) / ui.hbox(children, opts?)
 A vertical or horizontal stack of an array of descriptors.
 
-```apex
+```sinter
 o = []
 o["padding"] = 16
 o["gap"] = 12
@@ -630,7 +630,7 @@ After `panel_close`, set `visible = false` in your next tree, or the panel retur
 
 Use it to group related widgets.
 
-```apex
+```sinter
 o = keyed("tools")
 o["title"] = "Tools"
 o["padding"] = 12
@@ -642,7 +642,7 @@ tools = ui.panel([ui.button("Build", keyed("build"))], o)
 ## ui.vscroll(children, opts?) / ui.hscroll(children, opts?)
 Scrollable containers. The mouse wheel scrolls them. Give them a `weight` or a fixed size so their content can overflow.
 
-```apex
+```sinter
 lines = []
 i = 1
 for i <= 100
@@ -668,7 +668,7 @@ Each top-level menu has `label`, `key` and `items`. Each item has:
 | `items`     | Submenu |
 | `separator` | `true` draws a divider |
 
-```apex
+```sinter
 open = []
 open["label"] = "Open"
 open["key"] = "open"
@@ -693,7 +693,7 @@ Choosing an item sends a `click` event with the item's `key`.
 ## ui.context_menu(items, x?, y?)
 Opens a menu at the pointer, or at `x`, `y`. Items have the same fields as menu bar items. `ui.context_menu()` closes it. Typically called on `right_click`.
 
-```apex
+```sinter
 copy = []
 copy["label"] = "Copy"
 copy["key"] = "copy"
@@ -707,7 +707,7 @@ function on_event(ev)
 ## ui.dialog(desc)
 Opens a modal dialog: the rest of the window is blocked until the user presses a button. The call returns immediately and the result arrives later as an event.
 
-```apex
+```sinter
 field = []
 field["key"] = "name"
 field["label"] = "New name"
@@ -743,7 +743,7 @@ ui.dialog(d)
 
 `ev["value"]` is a JSON string such as `{"action":"ok","fields":{"name":"Ann"}}`. `fields` is omitted if the dialog has none. Decode it to get the chosen button `id`:
 
-```apex
+```sinter
 import ui
 import json
 
@@ -768,7 +768,7 @@ Shows a popup notification.
 | `timeout` | 4       | Seconds; 0 or less stays until closed |
 | `close`   | true    | Show a close button |
 
-```apex
+```sinter
 n = []
 n["key"] = "saved"
 n["title"] = "Saved"
@@ -791,7 +791,7 @@ All return `none` if cancelled, unavailable or (for `save_as`) if writing fails.
 | `default` | Initial path or file name |
 | `filters` | Array of tables with both `name` and `pattern` (not used by `open_folder`) |
 
-```apex
+```sinter
 filter = []
 filter["name"] = "Text files"
 filter["pattern"] = "*.txt"
@@ -803,8 +803,8 @@ path = ui.open_file(o)
 
 A picker blocks until the user chooses or cancels, so always check for `none`:
 
-```apex
-path = ui.save_as("Hello from Apex")
+```sinter
+path = ui.save_as("Hello from Sinter")
 if path != none
     ui.set_title(path)
 ```
@@ -818,7 +818,7 @@ Letters have no constants; compare `ev["value"]` for typed text.
 
 Use it for keyboard shortcuts:
 
-```apex
+```sinter
 function on_event(ev)
     keys = ui.key()
     if ev["type"] == "key" and ev["key_code"] == keys["f11"]
@@ -831,7 +831,7 @@ Text fields handle these without any code: Ctrl+A (select all), Ctrl+C / X / V (
 
 # Appendix
 ## A Complete Application
-```apex
+```sinter
 import ui
 
 state = []

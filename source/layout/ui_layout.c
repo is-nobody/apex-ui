@@ -1,6 +1,6 @@
 // source/layout/ui_layout.c
-// Layout engine for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Layout engine for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_internal.h"

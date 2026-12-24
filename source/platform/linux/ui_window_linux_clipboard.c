@@ -1,6 +1,6 @@
 // source/platform/linux/ui_window_linux_clipboard.c
-// X11 clipboard ownership and exchange for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// X11 clipboard ownership and exchange for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef _WIN32

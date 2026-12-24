@@ -1,6 +1,6 @@
 // source/render/ui_blit.c
-// Scroll and motion blits for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Scroll and motion blits for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_render.h"
@@ -9,7 +9,7 @@
 #include "ui_interaction.h"                       // hit_test for hover resync
 #include "ui_window.h"
 #include "ui_hash.h"                            // state_hash for snapshot lookups
-#include "apex_ui_value.h"                      // monotonic clock for slot times
+#include "sinter_ui_value.h"                      // monotonic clock for slot times
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -497,7 +497,7 @@ void ui_scroll_publish_slot(UiContext* ctx) {
 
     // the slot this frame targets
     double slot = ctx->pace_last_slot > 0.0 ? ctx->pace_last_slot
-                                            : apex_ui_monotonic_seconds();
+                                            : sinter_ui_monotonic_seconds();
     bool moved = false;
     for (int i = 0; i < ctx->state.count; i++) {
         WidgetState* s = &ctx->state.entries[i];
@@ -551,7 +551,7 @@ int ui_scroll_synth_frame(UiContext* ctx) {
 
     // the slot this frame targets; falls back to now when pacing never armed
     double slot = ctx->pace_last_slot > 0.0 ? ctx->pace_last_slot
-                                            : apex_ui_monotonic_seconds();
+                                            : sinter_ui_monotonic_seconds();
 
     ScrollCand cands[UI_SCROLL_CAND_MAX];
     int n_cand = 0, blocked = 0;

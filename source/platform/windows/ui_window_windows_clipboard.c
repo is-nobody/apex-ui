@@ -1,6 +1,6 @@
 // source/platform/windows/ui_window_windows_clipboard.c
-// Win32 clipboard access for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Win32 clipboard access for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef _WIN32

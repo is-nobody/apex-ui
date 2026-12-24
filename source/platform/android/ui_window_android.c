@@ -1,12 +1,12 @@
 // source/platform/android/ui_window_android.c
-// Android native activity glue and window core for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Android native activity glue and window core for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef __ANDROID__
 #include "ui_window_android.h"
 #include "ui_metrics.h"                         // present stopwatch, no-op in release
-#include "apex_ui_value.h"                      // monotonic clock for pacing
+#include "sinter_ui_value.h"                      // monotonic clock for pacing
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -17,7 +17,7 @@
 
 // android 14 tags native heap pointers by default (mte)
 __attribute__((constructor))
-static void apex_ui_disable_mte(void) {
+static void sinter_ui_disable_mte(void) {
 #ifdef M_BIONIC_SET_HEAP_TAGGING_LEVEL
     mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, M_HEAP_TAGGING_LEVEL_NONE);
 #endif
@@ -80,7 +80,7 @@ static void on_destroy(ANativeActivity* activity) {
 
     if (android_state.app_started)                       // wait for main() to return
         pthread_join(android_state.app_thread, NULL);
-    APEXUI_LOG("activity destroyed");
+    SINTERUI_LOG("activity destroyed");
 }
 
 static void on_native_window_created(ANativeActivity* activity, ANativeWindow* window) {
@@ -200,18 +200,18 @@ void ANativeActivity_onCreate(ANativeActivity* activity,
         activity->callbacks->onConfigurationChanged     = on_configuration_changed;
         activity->callbacks->onLowMemory                = on_low_memory;
         activity->callbacks->onSaveInstanceState        = on_save_instance_state;
-        APEXUI_LOG("onCreate: callbacks mutated, onStart=%p onNativeWindowCreated=%p",
+        SINTERUI_LOG("onCreate: callbacks mutated, onStart=%p onNativeWindowCreated=%p",
                    (void*)activity->callbacks->onStart,
                    (void*)activity->callbacks->onNativeWindowCreated);
     } else {
-        APEXUI_LOG("onCreate: activity->callbacks is NULL");
+        SINTERUI_LOG("onCreate: activity->callbacks is NULL");
     }
 
-    APEXUI_LOG("activity created; spawning the app thread");
+    SINTERUI_LOG("activity created; spawning the app thread");
     if (pthread_create(&android_state.app_thread, NULL, app_thread_entry, NULL) == 0) {
         android_state.app_started = true;
     } else {
-        APEXUI_LOG("failed to spawn the app thread");
+        SINTERUI_LOG("failed to spawn the app thread");
     }
 }
 
@@ -369,7 +369,7 @@ void ui_window_close(UiWindow* w) {
 // creates a frameless popup window used for notifications
 UiWindow* ui_window_create_popup(int x, int y, int w, int h, const char* title) {
     (void)x; (void)y; (void)w; (void)h; (void)title;
-    APEXUI_LOG("notification popups are not supported on android");
+    SINTERUI_LOG("notification popups are not supported on android");
     return NULL;
 }
 
@@ -521,7 +521,7 @@ static void blit_expand_row(uint32_t* dst, int dst_w, const uint32_t* src, int s
 
 // records one present completion time for the interval estimator
 static void note_present_time(UiWindow* w) {
-    w->present_t[w->present_n % 8] = apex_ui_monotonic_seconds();
+    w->present_t[w->present_n % 8] = sinter_ui_monotonic_seconds();
     w->present_n++;
 }
 

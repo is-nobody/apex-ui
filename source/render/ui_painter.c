@@ -1,6 +1,6 @@
 // source/render/ui_painter.c
-// SIMD-accelerated pixel painter for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// SIMD-accelerated pixel painter for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_render.h"

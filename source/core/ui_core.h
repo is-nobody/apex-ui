@@ -1,6 +1,6 @@
 // source/core/ui_core.h
-// Core context / state / build / runtime declarations for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Core context / state / build / runtime declarations for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_CORE_H
@@ -9,8 +9,8 @@
 #include "ui_internal.h"
 
 // context lifecycle
-UiContext* apex_ui_context_create(void);
-void       apex_ui_context_free(UiContext* ctx);
+UiContext* sinter_ui_context_create(void);
+void       sinter_ui_context_free(UiContext* ctx);
 
 // widget pool + tree construction helpers
 Widget* ui_widget_alloc(UiContext* ctx);
@@ -37,8 +37,8 @@ void         state_gc_sweep(UiContext* ctx);
 // event queue + table conversion
 void  ui_event_push(UiContext* ctx, const UiEvent* ev);
 Value ui_event_to_table(UiContext* ctx, const UiEvent* ev);
-void  apex_ui_fire_click(UiContext* ctx, Widget* w);
-void  apex_ui_fire_click_b(UiContext* ctx, Widget* w, int button);
+void  sinter_ui_fire_click(UiContext* ctx, Widget* w);
+void  sinter_ui_fire_click_b(UiContext* ctx, Widget* w, int button);
 
 // animation
 void ui_tick(UiContext* ctx, double dt);
@@ -48,23 +48,23 @@ bool ui_animating(UiContext* ctx);
 void ui_ime_sync(UiContext* ctx);
 
 // message loop
-bool apex_ui_pump(UiContext* ctx);
+bool sinter_ui_pump(UiContext* ctx);
 
-// builtin entry points (used by the public api in apex_ui.c)
-Value apex_ui_impl_init(UiContext* ctx, int argc, Value* argv);
-Value apex_ui_impl_render(UiContext* ctx, int argc, Value* argv);
-Value apex_ui_impl_next_event(UiContext* ctx, int argc, Value* argv);
-Value apex_ui_impl_shutdown(UiContext* ctx, int argc, Value* argv);
-Value apex_ui_impl_set_title(UiContext* ctx, int argc, Value* argv);
-Value apex_ui_impl_window_size(UiContext* ctx, int argc, Value* argv);
-Value apex_ui_impl_open_file(UiContext* ctx, int argc, Value* argv);
-Value apex_ui_impl_open_folder(UiContext* ctx, int argc, Value* argv);
-Value apex_ui_impl_save_as(UiContext* ctx, int argc, Value* argv);
-Value apex_ui_impl_fullscreen(UiContext* ctx, int argc, Value* argv);
+// builtin entry points (used by the public api in sinter_ui.c)
+Value sinter_ui_impl_init(UiContext* ctx, int argc, Value* argv);
+Value sinter_ui_impl_render(UiContext* ctx, int argc, Value* argv);
+Value sinter_ui_impl_next_event(UiContext* ctx, int argc, Value* argv);
+Value sinter_ui_impl_shutdown(UiContext* ctx, int argc, Value* argv);
+Value sinter_ui_impl_set_title(UiContext* ctx, int argc, Value* argv);
+Value sinter_ui_impl_window_size(UiContext* ctx, int argc, Value* argv);
+Value sinter_ui_impl_open_file(UiContext* ctx, int argc, Value* argv);
+Value sinter_ui_impl_open_folder(UiContext* ctx, int argc, Value* argv);
+Value sinter_ui_impl_save_as(UiContext* ctx, int argc, Value* argv);
+Value sinter_ui_impl_fullscreen(UiContext* ctx, int argc, Value* argv);
 
 // message loop driven by a host callback; the callback receives each event
 // table and returns a widget tree table (or none) which takes over rendering
-void ui_run_loop(UiContext* ctx, apex_ui_run_fn fn, void* user);
+void ui_run_loop(UiContext* ctx, sinter_ui_run_fn fn, void* user);
 
 // host paint hook
 void ui_window_paint_cb(void* user, int w, int h);

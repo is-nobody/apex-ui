@@ -1,6 +1,6 @@
 // source/core/ui_build.c
-// Descriptor -> widget tree materialization for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Descriptor -> widget tree materialization for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_core.h"
@@ -124,7 +124,7 @@ static void build_status_items(UiContext* ctx, Widget* parent, Table* arr) {
     }
 }
 
-// recursively builds a Widget subtree from an apex table descriptor
+// recursively builds a Widget subtree from a sinter table descriptor
 Widget* ui_build_tree(UiContext* ctx, Value descr, Widget* parent, int idx) {
     if (!IS_TABLE(descr)) return NULL;                   // descriptors must be tables
     Table* t = AS_TABLE(descr);

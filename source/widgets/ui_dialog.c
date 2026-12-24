@@ -1,6 +1,6 @@
 // source/widgets/ui_dialog.c
-// Modal dialog construction, geometry and input handling for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Modal dialog construction, geometry and input handling for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_widgets.h"

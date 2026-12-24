@@ -1,6 +1,6 @@
 // source/render/ui_icon.h
-// Built-in icon glyph set for the ui.icon widget of the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Built-in icon glyph set for the ui.icon widget of the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_ICON_H

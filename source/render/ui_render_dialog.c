@@ -1,6 +1,6 @@
 // source/render/ui_render_dialog.c
-// Modal dialog painter for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Modal dialog painter for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_render.h"

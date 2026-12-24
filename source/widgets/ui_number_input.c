@@ -1,6 +1,6 @@
 // source/widgets/ui_number_input.c
-// Number input step logic for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Number input step logic for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_widgets.h"

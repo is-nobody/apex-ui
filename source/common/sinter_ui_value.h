@@ -1,10 +1,10 @@
-// source/common/apex_ui_value.h
-// Self-contained nan-boxed value runtime for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// source/common/sinter_ui_value.h
+// Self-contained nan-boxed value runtime for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
-#ifndef APEXUI_VALUE_H
-#define APEXUI_VALUE_H
+#ifndef SINTERUI_VALUE_H
+#define SINTERUI_VALUE_H
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -12,12 +12,12 @@
 #include <string.h>
 #include <math.h>
 
-// public value type of the apex ui api; identical to the internal Value below
-typedef uint64_t apex_ui_value;
+// public value type of the sinter ui api; identical to the internal Value below
+typedef uint64_t sinter_ui_value;
 
 // host callback used by the batched run loop; declared here so the internal
-// headers see it, and re-declared identically in apex_ui.h for hosts
-typedef apex_ui_value (*apex_ui_run_fn)(void* user, apex_ui_value event);
+// headers see it, and re-declared identically in sinter_ui.h for hosts
+typedef sinter_ui_value (*sinter_ui_run_fn)(void* user, sinter_ui_value event);
 
 // nan boxing value representation
 // uses ieee 754 double nan space to encode type tags in the mantissa bits
@@ -75,7 +75,7 @@ typedef apex_ui_value (*apex_ui_run_fn)(void* user, apex_ui_value event);
 #define IS_PLAIN(v) (((v) & QNAN) != QNAN)
 
 // value is a single 64-bit integer using nan boxing; same bit layout as
-// the public apex_ui_value type, so values can cross the API boundary as-is
+// the public sinter_ui_value type, so values can cross the API boundary as-is
 typedef uint64_t Value;
 
 // value type enum
@@ -85,17 +85,17 @@ typedef enum {
     VAL_NONE,            // special none tag
     VAL_BOOL,            // boolean true or false (tagged nan)
     VAL_TABLE,           // hash table / array (pointer tagged in nan)
-} ApexUIValueType;
+} SinterUIValueType;
 
 // reference counting header for garbage-collected objects
 typedef struct {
     int ref_count;              // number of references to this object
-    ApexUIValueType type;       // discriminator for the object type
-} ApexUIRefHeader;
+    SinterUIValueType type;       // discriminator for the object type
+} SinterUIRefHeader;
 
 // string object with refcounted storage, hash cache, and flexible array
 typedef struct StringObject {
-    ApexUIRefHeader header;     // reference counting header
+    SinterUIRefHeader header;     // reference counting header
     uint32_t hash;              // cached hash for faster comparisons
     bool hash_computed;         // whether the hash has been calculated
     int length;                 // string length in bytes
@@ -112,7 +112,7 @@ typedef struct TableEntry {
 
 // fast table with separate array part for integer keys (o(1) direct access)
 typedef struct Table {
-    ApexUIRefHeader header;     // reference counting header
+    SinterUIRefHeader header;     // reference counting header
     TableEntry** entries;       // hash buckets for string keys
     int capacity;               // hash table capacity
     int hash_count;             // number of entries in hash part
@@ -180,9 +180,9 @@ int uival_table_size(Table* table);
 Value* uival_table_keys(Table* table, int* out_count);
 
 // returns current wall-clock time in seconds
-double apex_ui_now_seconds(void);
+double sinter_ui_now_seconds(void);
 
 // returns monotonic time in seconds; never jumps on clock adjustments
-double apex_ui_monotonic_seconds(void);
+double sinter_ui_monotonic_seconds(void);
 
-#endif // APEXUI_VALUE_H
+#endif // SINTERUI_VALUE_H

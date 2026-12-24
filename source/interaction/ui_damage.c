@@ -1,6 +1,6 @@
 // source/interaction/ui_damage.c
-// Snapshot capture and damage diffing for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Snapshot capture and damage diffing for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_interaction.h"

@@ -1,6 +1,6 @@
 // source/interaction/ui_handle.c
-// Native event translation and titlebar gesture handling for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Native event translation and titlebar gesture handling for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_interaction.h"
@@ -89,7 +89,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             break;
         }
         case UW_EV_RESIZE: {                                      // window resized
-            ctx->last_resize_at = apex_ui_monotonic_seconds();           // mark the burst
+            ctx->last_resize_at = sinter_ui_monotonic_seconds();           // mark the burst
 #ifdef _WIN32
             // win32: the paint callback fires synchronously
             bool already_done = (ctx->win_w == e->w &&
@@ -112,7 +112,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             ctx->pending_resize    = true;
             ctx->pending_resize_w  = e->w;
             ctx->pending_resize_h  = e->h;
-            ctx->pending_resize_at = apex_ui_monotonic_seconds();
+            ctx->pending_resize_at = sinter_ui_monotonic_seconds();
 
             if (!already_done)
                 ctx->redraw_needed = true;
@@ -129,7 +129,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             if (ctx->hovered_id) {
                 for (int i = 0; i < ctx->state.count; i++)
                     if (ctx->state.entries[i].id == ctx->hovered_id) {
-                        ctx->state.entries[i].tooltip_hover_start = apex_ui_monotonic_seconds();
+                        ctx->state.entries[i].tooltip_hover_start = sinter_ui_monotonic_seconds();
                         break;
                     }
             }
@@ -456,7 +456,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             if (ctx->hovered_id) {
                 for (int i = 0; i < ctx->state.count; i++)
                     if (ctx->state.entries[i].id == ctx->hovered_id) {
-                        ctx->state.entries[i].tooltip_hover_start = apex_ui_monotonic_seconds();
+                        ctx->state.entries[i].tooltip_hover_start = sinter_ui_monotonic_seconds();
                         break;
                     }
             }
@@ -472,7 +472,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                 if (ctx->dialog.active) break;                    // dialog eats everything else
 
                 Widget* h = ctx->root ? hit_test(ctx, e->x, e->y) : NULL;
-                if (h) apex_ui_fire_click_b(ctx, h, 3);                   // emit right_click
+                if (h) sinter_ui_fire_click_b(ctx, h, 3);                   // emit right_click
                 break;
             }
             if (e->button == 1) {                                 // left button only
@@ -755,7 +755,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                             else
                                 off = input_hit_offset(ctx, h, local_x);
 
-                            double now = apex_ui_monotonic_seconds();
+                            double now = sinter_ui_monotonic_seconds();
                             bool is_double = (h->id == ctx->last_click_id) &&
                                              (now - ctx->last_click_time) < 0.4;
                             ctx->last_click_id   = h->id;         // remember for next click
@@ -865,7 +865,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                             ctx->state.entries[i].pressed = false;
                             if (!tab_drag_consumed &&
                                 h && h->id == ctx->state.entries[i].id) {
-                                apex_ui_fire_click(ctx, h);               // click only if released on same widget
+                                sinter_ui_fire_click(ctx, h);               // click only if released on same widget
                             }
                         }
                     }
@@ -888,7 +888,7 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
             if (ctx->hovered_id) {
                 for (int i = 0; i < ctx->state.count; i++)
                     if (ctx->state.entries[i].id == ctx->hovered_id) {
-                        ctx->state.entries[i].tooltip_hover_start = apex_ui_monotonic_seconds();
+                        ctx->state.entries[i].tooltip_hover_start = sinter_ui_monotonic_seconds();
                         break;
                     }
             }
@@ -1231,12 +1231,12 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
 
                     if (w->kind == WK_BUTTON &&
                         (e->key == UI_KEY_SPACE || e->key == UI_KEY_ENTER)) {   // space or enter activates
-                        apex_ui_fire_click(ctx, w);
+                        sinter_ui_fire_click(ctx, w);
                         break;
                     }
                     if (w->kind == WK_CHECKBOX &&
                         (e->key == UI_KEY_SPACE || e->key == UI_KEY_ENTER)) {   // space or enter toggles
-                        apex_ui_fire_click(ctx, w);
+                        sinter_ui_fire_click(ctx, w);
                         break;
                     }
                 }

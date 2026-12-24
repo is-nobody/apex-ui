@@ -1,6 +1,6 @@
 // source/render/ui_font.c
-// TrueType font parser, glyph cache and metrics for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// TrueType font parser, glyph cache and metrics for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_text.h"

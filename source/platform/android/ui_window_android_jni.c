@@ -1,6 +1,6 @@
 // source/platform/android/ui_window_android_jni.c
-// JNI bridges to the android clipboard and immersive chrome for Apex UI
-// https://github.com/is-nobody/apex-ui
+// JNI bridges to the android clipboard and immersive chrome for Sinter UI
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef __ANDROID__
@@ -24,7 +24,7 @@ JNIEnv* android_attach_env(void) {
     JavaVMAttachArgs args;
     memset(&args, 0, sizeof(args));
     args.version = JNI_VERSION_1_6;
-    args.name    = (char*)"apex-ui";
+    args.name    = (char*)"sinter-ui";
     if ((*vm)->AttachCurrentThread(vm, &env, &args) == JNI_OK)
         return env;
     return NULL;
@@ -84,7 +84,7 @@ void android_apply_immersive(void) {
     if ((*env)->ExceptionCheck(env)) {                   // keep the vm alive on failure
         (*env)->ExceptionDescribe(env);
         (*env)->ExceptionClear(env);
-        APEXUI_LOG("setSystemUiVisibility failed");
+        SINTERUI_LOG("setSystemUiVisibility failed");
     } else {
         android_state.immersive = want;
     }
@@ -333,7 +333,7 @@ static void android_ime_create_view(JNIEnv* env) {
     pthread_mutex_unlock(&android_state.lock);
 
     (*env)->DeleteLocalRef(env, edit);
-    APEXUI_LOG("hidden EditText installed");
+    SINTERUI_LOG("hidden EditText installed");
 }
 
 // creates the EditText if needed and shows or hides the soft keyboard
@@ -384,7 +384,7 @@ void android_apply_ime(void) {
                         shown = JNI_TRUE;
                     }
                 }
-                APEXUI_LOG("ime show: view=%p shown=%d", (void*)view, (int)shown);
+                SINTERUI_LOG("ime show: view=%p shown=%d", (void*)view, (int)shown);
                 if (shown) android_state.ime_shown = true;
             } else {
                 jclass view_c = (*env)->GetObjectClass(env, view);

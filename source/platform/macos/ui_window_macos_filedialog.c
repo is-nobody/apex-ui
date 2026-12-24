@@ -1,6 +1,6 @@
 // source/platform/macos/ui_window_macos_filedialog.c
-// NSOpenPanel file / folder picker for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// NSOpenPanel file / folder picker for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef __APPLE__

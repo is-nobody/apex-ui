@@ -1,8 +1,8 @@
-# Contributing to Apex UI
-[![GitHub](https://img.shields.io/badge/Platform-GitHub-green)](https://github.com/is-nobody/apex-ui)
-[![Apex UI](https://img.shields.io/badge/Apex-UI-blue)](https://github.com/is-nobody/apex-ui)
+# Contributing to Sinter UI
+[![GitHub](https://img.shields.io/badge/Platform-GitHub-green)](https://github.com/is-nobody/sinter-ui)
+[![Sinter UI](https://img.shields.io/badge/Sinter-UI-blue)](https://github.com/is-nobody/sinter-ui)
 
-Thank you for your interest in contributing to the Apex UI library! This guide will help you understand our development process and how to submit changes effectively. Whether you're fixing a typo or adding a major feature, your contribution matters.
+Thank you for your interest in contributing to the Sinter UI library! This guide will help you understand our development process and how to submit changes effectively. Whether you're fixing a typo or adding a major feature, your contribution matters.
 
 Please note that by participating in this project, you agree to abide by our [Code of Conduct](code_of_conduct.md). We expect all contributors to help us maintain a welcoming and respectful community.
 
@@ -21,7 +21,7 @@ Please note that by participating in this project, you agree to abide by our [Co
 - [What Makes a Good Contribution](#what-makes-a-good-contribution)
 
 ## License
-By contributing to Apex UI, you agree that your contributions will be licensed under the [MIT License](license). You still own your code. However, you allow the project to use, modify, and distribute it forever, anywhere in the world, without excluding anyone else from using it too.
+By contributing to Sinter UI, you agree that your contributions will be licensed under the [MIT License](license). You still own your code. However, you allow the project to use, modify, and distribute it forever, anywhere in the world, without excluding anyone else from using it too.
 
 ## Development Setup
 ### Prerequisites
@@ -36,14 +36,14 @@ Create your own copy of the project:
 2. Clone your fork locally:
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/apex-ui.git
-cd apex-ui
+git clone https://github.com/YOUR-USERNAME/sinter-ui.git
+cd sinter-ui
 ```
 
 3. Add the original repository as upstream (to keep your fork updated):
 
 ```bash
-git remote add upstream https://github.com/is-nobody/apex-ui
+git remote add upstream https://github.com/is-nobody/sinter-ui
 ```
 
 4. Create a new branch for your work:
@@ -62,8 +62,8 @@ Branch naming examples:
 ### Project Structure
 | Location                                    | Description                            |
 |---------------------------------------------|----------------------------------------|
-| [`apex_ui.h`](apex_ui.h)                    | Public C API header                    |
-| [`apex_ui.c`](apex_ui.c)                    | Public C API implementation            |
+| [`sinter_ui.h`](sinter_ui.h)                    | Public C API header                    |
+| [`sinter_ui.c`](sinter_ui.c)                    | Public C API implementation            |
 | [`source/`](source/)                        | Source code                            |
 | [`source/common`](source/common/)           | Value runtime, hashing, arena, tables  |
 | [`source/core`](source/core/)               | Context, state, tree build, runtime    |
@@ -96,7 +96,7 @@ Rules to follow:
 ### Naming Conventions
 - **Types:** `PascalCase` (`Widget`, `UiContext`, `UiFont`)
 - **Functions and variables:** `snake_case` (`ui_painter_fill_rect`, `win_w`)
-- **Public API prefix:** `apex_ui_` (`apex_ui_init`, `apex_ui_next_event`)
+- **Public API prefix:** `sinter_ui_` (`sinter_ui_init`, `sinter_ui_next_event`)
 - **Internal module prefix:** `ui_` (`ui_layout`, `ui_state_get`)
 
 ### Commit Messages
@@ -119,7 +119,7 @@ Keep commits focused: one logical change per commit with its type prefix.
 
 ## Using AI Agents
 ### Project Policy
-Apex permits the use of AI tools to accelerate development, but with restrictions.
+Sinter permits the use of AI tools to accelerate development, but with restrictions.
 
 ### Usage Rules
 1. **Code Review**: You bear full responsibility for the quality and correctness of AI-generated code
@@ -145,7 +145,7 @@ git checkout -b feature/your-feature
 5. Commit your changes with a clear message
 
 ### Code Navigation Tips
-- Start with `apex_ui.c` to understand the public API surface
+- Start with `sinter_ui.c` to understand the public API surface
 - Look at similar widgets in `source/widgets/` before implementing new ones
 - Use `fprintf(stderr, ...)` or `printf` for debugging (remove before committing)
 - Read the docs listed in the README before changing behaviour
@@ -158,7 +158,7 @@ cmake --build build/ --parallel
 ```
 
 ### Manual Testing
-Apex UI does not ship an automated test suite yet, so verify your
+Sinter UI does not ship an automated test suite yet, so verify your
 changes by:
 
 - Linking the library into a small demo that exercises the changed code
@@ -248,7 +248,7 @@ Once approved, your changes will be merged
 - Implement missing platform backends
 
 ### Thank You!
-Your contributions make Apex UI better for everyone.
+Your contributions make Sinter UI better for everyone.
 
 Remember:
 - Everyone starts somewhere

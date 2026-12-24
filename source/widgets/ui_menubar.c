@@ -1,6 +1,6 @@
 // source/widgets/ui_menubar.c
-// Menu bar widget for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Menu bar widget for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_widgets.h"
@@ -447,7 +447,7 @@ static void draw_ghosts(UiContext* ctx, UiMenuBar* mb, double now) {
 static void draw_panel(UiContext* ctx, UiMenuBar* mb, int depth, uint64_t key,
                        UiMenuItem* items, int count, int x, int y, int w, int h,
                        bool leftward, int hover, int next_open) {
-    double now = apex_ui_monotonic_seconds();
+    double now = sinter_ui_monotonic_seconds();
     UiMenuPanel* p = &mb->panel[depth];
     if (p->live && p->key != key) panel_close(mb, depth, now);
     if (w <= 0 || h <= 0) return;
@@ -497,7 +497,7 @@ static void draw_menus(UiContext* ctx, UiMenuBar* mb) {
     }
 
     // close what is no longer open before painting, so ghosts stay underneath
-    double now = apex_ui_monotonic_seconds();
+    double now = sinter_ui_monotonic_seconds();
     uint64_t key = (uint64_t)(mb->open_menu + 3);
     uint64_t k = key;
     UiMenuItem* it = items;

@@ -1,6 +1,6 @@
 // source/interaction/ui_interaction.h
-// Hit testing, damage tracking and native event handling for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Hit testing, damage tracking and native event handling for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_INTERACTION_H

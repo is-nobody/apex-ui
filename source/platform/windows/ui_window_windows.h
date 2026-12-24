@@ -1,6 +1,6 @@
 // source/platform/windows/ui_window_windows.h
-// Internal Win32 backend declarations for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Internal Win32 backend declarations for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifndef UI_WINDOW_WINDOWS_H
@@ -57,10 +57,10 @@ struct UiWindow {
 // encodes one unicode codepoint as utf-8 into out, returns the byte count
 int encode_utf8(uint32_t cp, char* out);
 
-// maps a win32 virtual key to the apex keycode (x11-style keysyms)
+// maps a win32 virtual key to the sinter keycode (x11-style keysyms)
 int map_vk_to_keysym(int vk);
 
-// reads the current shift/ctrl/alt state into the apex modifier bitmask
+// reads the current shift/ctrl/alt state into the sinter modifier bitmask
 int current_mods(void);
 
 // asks dwm for rounded corners; no-op on windows 10

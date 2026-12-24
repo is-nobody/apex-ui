@@ -1,12 +1,12 @@
 // source/platform/macos/ui_window_macos_event.c
-// NSEvent polling and key translation for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// NSEvent polling and key translation for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #ifdef __APPLE__
 
 #include "ui_window_macos.h"
-#include "apex_ui_value.h"                    // monotonic clock for pacing
+#include "sinter_ui_value.h"                    // monotonic clock for pacing
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>                              // nanosleep pacing steps
@@ -138,7 +138,7 @@ int macos_encode_utf8(uint32_t cp, char* out) {
     return 4;
 }
 
-// translate a macos virtual keycode into an apex keysym (x11-style)
+// translate a macos virtual keycode into a sinter keysym (x11-style)
 int macos_map_keycode(unsigned short keycode) {
     switch (keycode) {
         case 36:  return 0xFF0D;  // return
@@ -187,14 +187,14 @@ static bool translate_event(UiWindow* w, id ev, UiWinEvent* out) {
     unsigned long long flags = ((unsigned long long (*)(id, SEL))objc_msgSend)(
         ev, OBJC_SEL("modifierFlags"));                      // modifier bitmask
 
-    int mods = 0;                                            // build the apex modifier mask
+    int mods = 0;                                            // build the sinter modifier mask
     if (flags & NS_MOD_SHIFT)   mods |= 1;                   // shift
     if (flags & NS_MOD_CONTROL) mods |= 2;                   // control
     if (flags & NS_MOD_OPTION)  mods |= 4;                   // option / alt
 
     // locationinwindow returns nspoint (two doubles): no stret needed
-    ApexNSPoint loc = { 0, 0 };                              // view-space location
-    loc = ((ApexNSPoint (*)(id, SEL))objc_msgSend)(
+    SinterNSPoint loc = { 0, 0 };                              // view-space location
+    loc = ((SinterNSPoint (*)(id, SEL))objc_msgSend)(
         ev, OBJC_SEL("locationInWindow"));
 
     int px = (int)(loc.x + 0.5);                             // rounded x
@@ -356,7 +356,7 @@ bool ui_window_wait_until(UiWindow* w, double deadline) {
     if (w->pending_set) return true;                         // event already queued
     if (has_saved_for(w->ns_window)) return true;            // saved events already pending
 
-    double now = apex_ui_monotonic_seconds();
+    double now = sinter_ui_monotonic_seconds();
     while (now < deadline) {
         double remaining = deadline - now;
         if (remaining > 0.0015) {                            // coarse wait until close
@@ -372,7 +372,7 @@ bool ui_window_wait_until(UiWindow* w, double deadline) {
         }
         if (w->pending_set) return true;                     // delegate queued one
         if (has_saved_for(w->ns_window)) return true;        // probe the stash each step
-        now = apex_ui_monotonic_seconds();
+        now = sinter_ui_monotonic_seconds();
     }
     return has_saved_for(w->ns_window);                      // deadline passed
 }

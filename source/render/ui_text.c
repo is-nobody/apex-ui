@@ -1,6 +1,6 @@
 // source/render/ui_text.c
-// TrueType glyph blitter and utf-8 helpers for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// TrueType glyph blitter and utf-8 helpers for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_text.h"

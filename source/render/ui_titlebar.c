@@ -1,6 +1,6 @@
 // source/render/ui_titlebar.c
-// Custom titlebar renderer for the Apex UI library
-// https://github.com/is-nobody/apex-ui
+// Custom titlebar renderer for the Sinter UI library
+// https://github.com/is-nobody/sinter-ui
 // MIT license
 
 #include "ui_render.h"
