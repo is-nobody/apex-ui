@@ -596,6 +596,12 @@ typedef struct UiContext {
     int        tooltip_last_w, tooltip_last_h;
     bool       tooltip_last_valid;
 
+    // tooltip fade animation: opacity eases 0 -> 1 on show, back to 0 on hide
+    double     tooltip_anim_t;        // current opacity, 0 = invisible, 1 = fully shown
+    bool       tooltip_closing;       // true while fading out toward 0
+    double     tooltip_anim_start;    // monotonic time the current fade phase anchored at
+    double     tooltip_anim_from;     // opacity the current fade phase started from
+
     // true when a caret blink edge crossed since the last paint
     bool       caret_blinked;
 

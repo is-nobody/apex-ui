@@ -383,6 +383,10 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                     if (ctx->hovered_id) {                        // clear the outgoing widget
                         WidgetState* old = ui_state_get(ctx, ctx->hovered_id);
                         old->hovered = false;
+                        // drop the outgoing hover timer: a stale timestamp would
+                        // satisfy the elapsed check and show the tooltip with no
+                        // delay the next time this widget is entered
+                        old->tooltip_hover_start = 0;
                         for (int i = 0; i < ctx->pool_used; i++)
                             if (ctx->pool[i].id == ctx->hovered_id) {
                                 ctx->pool[i].hovered = false;
@@ -392,6 +396,9 @@ void handle_win_event(UiContext* ctx, const UiWinEvent* e) {
                     if (new_hover) {                              // mark the incoming widget
                         WidgetState* s = ui_state_get(ctx, new_hover);
                         s->hovered = true;
+                        // the tooltip delay starts when hovering begins, so a
+                        // re-entered widget cannot pop its old timer instantly
+                        s->tooltip_hover_start = sinter_ui_monotonic_seconds();
                         for (int i = 0; i < ctx->pool_used; i++)
                             if (ctx->pool[i].id == new_hover) {
                                 ctx->pool[i].hovered = true;

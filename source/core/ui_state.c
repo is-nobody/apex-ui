@@ -122,6 +122,10 @@ void state_gc_sweep(UiContext* ctx) {
 
 // true while any state entry still has a scroll offset to ease toward its target
 bool ui_animating(UiContext* ctx) {
+    if (ctx->tooltip_shown_id &&
+        ((ctx->tooltip_closing && ctx->tooltip_anim_t > 0.0) ||
+         (!ctx->tooltip_closing && ctx->tooltip_anim_t < 1.0)))
+        return true;                                       // tooltip fading in or out
     for (int i = 0; i < ctx->state.count; i++) {
         WidgetState* s = &ctx->state.entries[i];
         if (s->scroll_y != s->scroll_target) return true;  // still moving
@@ -149,6 +153,10 @@ bool ui_animating_main(UiContext* ctx) {
         if (ctx->dialog.closing && ctx->dialog.anim_t > 0.0) return true;
         if (!ctx->dialog.closing && ctx->dialog.anim_t < 1.0) return true;
     }
+    if (ctx->tooltip_shown_id &&
+        ((ctx->tooltip_closing && ctx->tooltip_anim_t > 0.0) ||
+         (!ctx->tooltip_closing && ctx->tooltip_anim_t < 1.0)))
+        return true;                                       // tooltip fade repaints us
     for (int i = 0; i < ctx->state.count; i++) {
         WidgetState* s = &ctx->state.entries[i];
         if (s->scroll_y != s->scroll_target) return true;  // still scrolling
@@ -222,6 +230,11 @@ void ui_tick(UiContext* ctx, double dt) {
                         ctx->tooltip_shown_id = ctx->hovered_id;
                         ctx->tooltip_x = ctx->input.x;
                         ctx->tooltip_y = ctx->input.y;
+                        // start the fade-in from invisible
+                        ctx->tooltip_closing    = false;
+                        ctx->tooltip_anim_from  = 0.0;
+                        ctx->tooltip_anim_t     = 0.0;
+                        ctx->tooltip_anim_start = now;
                         // the tooltip sits above the tree: damage exactly its rect
                         int tx, ty, tw, th;
                         if (ui_tooltip_rect(ctx, &tx, &ty, &tw, &th))
@@ -231,6 +244,7 @@ void ui_tick(UiContext* ctx, double dt) {
                 }
             }
         }
+        ui_tooltip_tick(ctx, now);                         // advance the show/hide fade
     }
 
     // ease every scroll offset toward its target with the closed-form trajectory

@@ -765,10 +765,13 @@ bool ui_tooltip_rect(UiContext* ctx, int* out_x, int* out_y, int* out_w, int* ou
     return tooltip_geometry(ctx, &w, out_x, out_y, out_w, out_h);
 }
 
-// hides the shown tooltip and damages exactly the rect it occupied
-void ui_tooltip_hide(UiContext* ctx) {
-    if (!ctx->tooltip_shown_id) return;                       // already hidden
-    ctx->tooltip_shown_id = 0;                                // hover timer re-arms later
+// drops the tooltip immediately and erases exactly the box it occupied
+static void tooltip_finish_hide(UiContext* ctx) {
+    ctx->tooltip_shown_id   = 0;                              // hover timer re-arms later
+    ctx->tooltip_closing    = false;
+    ctx->tooltip_anim_t     = 0.0;
+    ctx->tooltip_anim_from  = 0.0;
+    ctx->tooltip_anim_start = 0.0;
     if (ctx->tooltip_last_valid) {                            // erase exactly the old box
         ui_overlay_damage_add(ctx, ctx->tooltip_last_x, ctx->tooltip_last_y,
                               ctx->tooltip_last_w, ctx->tooltip_last_h);
@@ -777,17 +780,69 @@ void ui_tooltip_hide(UiContext* ctx) {
     ctx->redraw_needed = true;                                // old box repaints next frame
 }
 
-// paints the active tooltip above the tree, menubar and context menu
-void ui_tooltip_render(UiContext* ctx) {
-    Widget* w;
-    int bx, by, bw, bh;
-    if (!tooltip_geometry(ctx, &w, &bx, &by, &bw, &bh)) return;  // nothing to draw
+// requests a hide: fades the shown tooltip out, or snaps it away when there is
+// nothing left to fade (already closing, never visible, or its widget is gone)
+void ui_tooltip_hide(UiContext* ctx) {
+    if (!ctx->tooltip_shown_id) return;                       // already hidden
+    if (ctx->tooltip_closing) return;                         // already fading out: let it finish
+    int tx, ty, tw, th;
+    bool renderable = ui_tooltip_rect(ctx, &tx, &ty, &tw, &th);
+    if (ctx->tooltip_anim_t <= 0.0 || !renderable) {
+        tooltip_finish_hide(ctx);                             // nothing to fade: snap
+        return;
+    }
+    ctx->tooltip_closing    = true;                           // ease back down to 0
+    ctx->tooltip_anim_from  = ctx->tooltip_anim_t;
+    ctx->tooltip_anim_start = sinter_ui_monotonic_seconds();
+    ctx->redraw_needed      = true;
+}
 
-    // remember the box so hiding can damage exactly this rect
-    ctx->tooltip_last_x = bx;  ctx->tooltip_last_y = by;
-    ctx->tooltip_last_w = bw;  ctx->tooltip_last_h = bh;
-    ctx->tooltip_last_valid = true;
+// advances the tooltip fade and damages its box while the opacity moves
+void ui_tooltip_tick(UiContext* ctx, double now) {
+    if (!ctx->tooltip_shown_id) return;                       // nothing on screen
 
+    // a closing tooltip whose widget vanished mid-fade has nothing left to draw
+    if (ctx->tooltip_closing) {
+        int tx, ty, tw, th;
+        if (!ui_tooltip_rect(ctx, &tx, &ty, &tw, &th)) {
+            tooltip_finish_hide(ctx);
+            return;
+        }
+    }
+
+    double dur    = ctx->tooltip_closing ? UI_TOOLTIP_FADE_OUT_SEC
+                                         : UI_TOOLTIP_FADE_IN_SEC;
+    double target = ctx->tooltip_closing ? 0.0 : 1.0;
+    double t = (now - ctx->tooltip_anim_start) / dur;
+    if (t < 0.0) t = 0.0;
+    if (t > 1.0) t = 1.0;
+    // phase-appropriate progress: the entrance pops in promptly and settles
+    // (ease-out), the exit holds its alpha briefly and then releases smoothly
+    // (smoothstep). Driving the exit with ease-out collapsed half the opacity
+    // in the first frame, so the fade-out read as an instant blink.
+    double k = ctx->tooltip_closing
+             ? (double)t * (double)t * (3.0 - 2.0 * (double)t)   // smoothstep
+             : (double)ui_ease_out((float)t);                    // entrance curve
+    double a = ctx->tooltip_anim_from + (target - ctx->tooltip_anim_from) * k;
+    if (a < 0.0) a = 0.0;
+    if (a > 1.0) a = 1.0;
+    bool changed = (a != ctx->tooltip_anim_t);
+    ctx->tooltip_anim_t = a;
+
+    if (ctx->tooltip_closing && (t >= 1.0 || a <= 0.0)) {
+        tooltip_finish_hide(ctx);                             // fade-out done: erase + drop
+        return;
+    }
+    if (changed) {
+        int tx, ty, tw, th;
+        if (ui_tooltip_rect(ctx, &tx, &ty, &tw, &th))
+            ui_overlay_damage_add(ctx, tx, ty, tw, th);       // repaint under the fade
+        ctx->redraw_needed = true;
+    }
+}
+
+// paints the tooltip body and label with the top-left at (bx, by)
+static void tooltip_paint(UiContext* ctx, Widget* w, int bx, int by, int bw, int bh) {
     ui_painter_fill_round(bx, by, bw, bh, UI_TOOLTIP_RADIUS, UI_C_TOOLTIP_BG);
     ui_painter_stroke_round(bx, by, bw, bh, UI_TOOLTIP_RADIUS, UI_C_TOOLTIP_BORDER);
 
@@ -802,6 +857,40 @@ void ui_tooltip_render(UiContext* ctx) {
                     UI_FS_SMALL, UI_C_TOOLTIP_FG);
 
     ui_painter_pop_clip();
+}
+
+// paints the active tooltip above the tree, menubar and context menu
+void ui_tooltip_render(UiContext* ctx) {
+    Widget* w;
+    int bx, by, bw, bh;
+    if (!tooltip_geometry(ctx, &w, &bx, &by, &bw, &bh)) return;  // nothing to draw
+
+    // remember the box so hiding can damage exactly this rect
+    ctx->tooltip_last_x = bx;  ctx->tooltip_last_y = by;
+    ctx->tooltip_last_w = bw;  ctx->tooltip_last_h = bh;
+    ctx->tooltip_last_valid = true;
+
+    float alpha = (float)ctx->tooltip_anim_t;
+    if (alpha <= 0.0f) return;                                // invisible this frame
+
+    if (alpha >= 1.0f) {                                      // settled: crisp native paint
+        tooltip_paint(ctx, w, bx, by, bw, bh);
+        return;
+    }
+
+    // fading: render the body to an offscreen layer and composite it at alpha
+    uint32_t* img = (uint32_t*)malloc((size_t)bw * (size_t)bh * 4);
+    if (!img) {                                               // oom: fall back to native
+        tooltip_paint(ctx, w, bx, by, bw, bh);
+        return;
+    }
+    ui_painter_target_begin(img, bw, bh);
+    ui_painter_fill_rect(0, 0, bw, bh, UI_C_TOOLTIP_BG);
+    tooltip_paint(ctx, w, 0, 0, bw, bh);
+    ui_painter_target_end();
+    ui_layer_draw(img, 0, bx, by, bw, bh, UI_TOOLTIP_RADIUS,
+                  bx + bw * 0.5f, by + bh * 0.5f, 1.0f, 0.0f, alpha);
+    free(img);
 }
 
 // clears the surface and paints the titlebar plus the whole widget tree;

@@ -227,6 +227,9 @@ static void hover_widget_resync(UiContext* ctx) {
     if (ctx->hovered_id) {                             // clear the outgoing widget
         WidgetState* old = ui_state_get(ctx, ctx->hovered_id);
         old->hovered = false;
+        // drop the outgoing hover timer so a stale timestamp cannot pop the
+        // tooltip with no delay when this widget is hovered again later
+        old->tooltip_hover_start = 0;
         for (int i = 0; i < ctx->pool_used; i++)
             if (ctx->pool[i].id == ctx->hovered_id) {
                 Widget* w = &ctx->pool[i];
@@ -241,6 +244,9 @@ static void hover_widget_resync(UiContext* ctx) {
     if (new_hover) {                                   // mark the incoming widget
         WidgetState* s = ui_state_get(ctx, new_hover);
         s->hovered = true;
+        // the tooltip delay restarts with the new hover target, exactly like
+        // the mousemove hover change does
+        s->tooltip_hover_start = sinter_ui_monotonic_seconds();
         for (int i = 0; i < ctx->pool_used; i++)
             if (ctx->pool[i].id == new_hover) {
                 Widget* w = &ctx->pool[i];

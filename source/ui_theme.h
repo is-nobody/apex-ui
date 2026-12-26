@@ -226,6 +226,8 @@
 #define UI_TOOLTIP_OFFSET_X       12     // cursor x -> box x
 #define UI_TOOLTIP_OFFSET_Y       20     // cursor y -> box y
 #define UI_TOOLTIP_RADIUS         4      // corner radius
+#define UI_TOOLTIP_FADE_IN_SEC    0.12   // opacity 0 -> 1 when the tooltip appears
+#define UI_TOOLTIP_FADE_OUT_SEC   0.10   // opacity -> 0 when the tooltip is dismissed
 #define UI_C_TOOLTIP_BG           UI_C_PANEL     // matches the rest of the panels
 #define UI_C_TOOLTIP_BORDER       UI_C_BORDER_S  // subtle outline
 #define UI_C_TOOLTIP_FG           UI_C_FG        // primary text color

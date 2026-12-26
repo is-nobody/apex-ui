@@ -97,6 +97,9 @@ bool ui_tooltip_rect(UiContext* ctx, int* out_x, int* out_y, int* out_w, int* ou
 // hides the shown tooltip and damages exactly the rect it occupied
 void ui_tooltip_hide(UiContext* ctx);
 
+// advance the tooltip fade (in or out) and damage its box while it moves
+void ui_tooltip_tick(UiContext* ctx, double now);
+
 // rect of titlebar button id (1 min, 2 max, 3 close); false without custom chrome
 bool ui_titlebar_button_rect(UiContext* ctx, int id,
                              int* out_x, int* out_y, int* out_w, int* out_h);
